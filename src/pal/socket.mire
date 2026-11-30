@@ -1,0 +1,25 @@
+// Sockets - Mire native bindings.
+//
+// The socket handle is an opaque integer the runtime bridge hands out; the PAL
+// keeps the typed handle behind it, so a program cannot pass a listener where
+// a socket belongs.
+
+module socket
+
+extern fn rt_pal_socket_connect: (host: &str, port: u16, flags: i32) :i64 lib "pal"
+extern fn rt_pal_socket_send: (sock: i64, data: &str, len: i64) :i64 lib "pal"
+extern fn rt_pal_socket_recv: (sock: i64, buf: &mut str, max_len: i64) :i64 lib "pal"
+extern fn rt_pal_socket_close: (sock: i64) lib "pal"
+
+// Connect to `host:port`. Returns a handle, or a negative value on failure.
+pub fn connect: (host: &str, port: u16, flags: i32) :i64 { return rt_pal_socket_connect(host port flags) }
+
+// Send bytes. Returns the number of bytes sent, or -1 on error.
+pub fn send: (sock: i64, data: &str, len: i64) :i64 { return rt_pal_socket_send(sock data len) }
+
+// Receive bytes into `buf`. Returns the number of bytes read, 0 at end of
+// stream.
+pub fn recv: (sock: i64, buf: &mut str, max_len: i64) :i64 { return rt_pal_socket_recv(sock buf max_len) }
+
+// Close a socket.
+pub fn close: (sock: i64) { rt_pal_socket_close(sock) }

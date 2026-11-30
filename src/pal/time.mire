@@ -1,0 +1,32 @@
+// Time - Mire native bindings.
+//
+// The clocks come in three shapes: a wall clock that can jump, a monotonic
+// clock that only moves forward, and a mark that is a moment in the monotonic
+// clock's own scale.
+
+module time
+
+extern fn pal_time_now_ms: () :i64 lib "pal"
+extern fn pal_time_now_ns: () :i64 lib "pal"
+extern fn pal_time_monotonic_ns: () :i64 lib "pal"
+extern fn pal_time_mark: () :i64 lib "pal"
+extern fn pal_time_unix_ms: () :i64 lib "pal"
+extern fn pal_time_unix_ns: () :i64 lib "pal"
+
+// Wall-clock time in milliseconds.
+pub fn now_ms: () :i64 { return pal_time_now_ms() }
+
+// Wall-clock time in nanoseconds.
+pub fn now_ns: () :i64 { return pal_time_now_ns() }
+
+// Monotonic clock in nanoseconds, for elapsed-time measurement.
+pub fn monotonic_ns: () :i64 { return pal_time_monotonic_ns() }
+
+// A mark on the monotonic clock, to measure a span against.
+pub fn mark: () :i64 { return pal_time_mark() }
+
+// Unix time in milliseconds.
+pub fn unix_ms: () :i64 { return pal_time_unix_ms() }
+
+// Unix time in nanoseconds.
+pub fn unix_ns: () :i64 { return pal_time_unix_ns() }

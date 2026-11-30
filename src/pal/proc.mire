@@ -1,0 +1,58 @@
+// Processes - Mire native bindings.
+//
+// Process spawn is argv-based and never goes through a shell: the command is
+// the first argv entry and the rest are the arguments, so there is no shell
+// interpolation to inject through.
+//
+// A background job is started, polled and then collected:
+//
+//   set job = pal::proc::start("mire" args)
+//   if pal::proc::poll(job) == 1 { set output = pal::proc::take(job) }
+//
+// `args` is a vector of strings, as built by `mire::vec`. The runtime turns it
+// into the argument vector of the child, so the command and every argument
+// reach the child as separate strings.
+
+module proc
+
+// The working directory of a child is subject to the sandbox, so the controls
+// over it come along.
+load mire::pal::sbx
+
+extern fn rt_proc_capture_argv2: (cmd: &str, args: vec[str], cwd: &str, merge: i64) :str lib "pal"
+extern fn rt_proc_last_exit: () :i64 lib "pal"
+extern fn rt_proc_start_argv2: (cmd: &str, args: vec[str], cwd: &str, merge: i64) :i64 lib "pal"
+extern fn rt_proc_poll: (id: i64) :i64 lib "pal"
+extern fn rt_proc_take: (id: i64) :str lib "pal"
+extern fn rt_proc_cancel: (id: i64) lib "pal"
+
+// Run `cmd` with `args` and capture its output. Blocks until the child is
+// done; the exit status is left for `last_exit`.
+pub fn capture: (cmd: &str, args: vec[str]) :str { return rt_proc_capture_argv2(cmd args "" 1) }
+
+// Run `cmd` with `args` from `cwd`. An empty `cwd` keeps the current one.
+pub fn capture_in: (cmd: &str, args: vec[str], cwd: &str) :str { return rt_proc_capture_argv2(cmd args cwd 1) }
+
+// Exit status of the last captured process: the child's own code, 127 when
+// the process could not be spawned and 126 when the working directory was
+// unusable.
+pub fn last_exit: () :i64 { return rt_proc_last_exit() }
+
+// Start `cmd` with `args` in the background. Returns a job handle, or 0 when
+// the process could not be started.
+pub fn start: (cmd: &str, args: vec[str]) :i64 { return rt_proc_start_argv2(cmd args "" 1) }
+
+// Start `cmd` with `args` in the background, running in `cwd`. An empty `cwd`
+// keeps the current one.
+pub fn start_in: (cmd: &str, args: vec[str], cwd: &str) :i64 { return rt_proc_start_argv2(cmd args cwd 1) }
+
+// 1 when the job has finished and its output is ready, 0 while it is still
+// running, -1 when the handle is unknown.
+pub fn poll: (id: i64) :i64 { return rt_proc_poll(id) }
+
+// Collect the output of a finished job and release it. The exit status of the
+// child is left for `last_exit`.
+pub fn take: (id: i64) :str { return rt_proc_take(id) }
+
+// Stop a running job and release it. The child is terminated.
+pub fn cancel: (id: i64) { rt_proc_cancel(id) }

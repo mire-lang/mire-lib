@@ -1,0 +1,24 @@
+// Listeners - Mire native bindings.
+
+module listener
+
+extern fn rt_pal_listener_bind: (port: u16, flags: i32) :i64 lib "pal"
+extern fn rt_pal_listener_accept: (listener: i64) :i64 lib "pal"
+extern fn rt_pal_listener_send: (listener: i64, data: &str, len: i64) :i64 lib "pal"
+extern fn rt_pal_listener_recv: (listener: i64, buf: &mut str, max_len: i64) :i64 lib "pal"
+extern fn rt_pal_listener_close: (listener: i64) lib "pal"
+
+// Listen on `port`. Returns a handle, or a negative value on failure.
+pub fn bind: (port: u16, flags: i32) :i64 { return rt_pal_listener_bind(port flags) }
+
+// Accept a connection. Returns the socket handle of the client.
+pub fn accept: (listener: i64) :i64 { return rt_pal_listener_accept(listener) }
+
+// Send bytes on the listener socket.
+pub fn send: (listener: i64, data: &str, len: i64) :i64 { return rt_pal_listener_send(listener data len) }
+
+// Receive bytes into `buf`.
+pub fn recv: (listener: i64, buf: &mut str, max_len: i64) :i64 { return rt_pal_listener_recv(listener buf max_len) }
+
+// Close a listener.
+pub fn close: (listener: i64) { rt_pal_listener_close(listener) }

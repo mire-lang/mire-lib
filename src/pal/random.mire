@@ -1,0 +1,13 @@
+// Random bytes - Mire native bindings.
+//
+// The buffer has to be big enough for the bytes that are requested:
+//
+//   set buffer = str::repeat("\0" 32) :str mut
+//   set ok = pal::random::fill(buffer 32)
+
+module random
+
+extern fn pal_random_fill: (buf: &mut str, length: i64) :bool lib "pal"
+
+// Fill `buf` with random bytes. Returns false when the source failed.
+pub fn fill: (buf: &mut str, length: i64) :bool { return pal_random_fill(buf length) }

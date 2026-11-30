@@ -1,4 +1,4 @@
-# mire v2.1.3-beta
+# mire v2.1.4-beta
 
 Standard library for the [Mire](https://github.com/mire-lang) programming language.
 
@@ -14,14 +14,15 @@ Standard library for the [Mire](https://github.com/mire-lang) programming langua
 | `mire::result` | Result handles (`ok`, `err`, `is`, `unwrap`, `unwrap::or`, `free`) |
 | `mire::arr` | Fixed-size array operations (`new`, `get`, `set`, `len`) |
 | `mire::bytes` | Raw byte buffers and binary framing (`alloc`, `get_u8`, `set_u8`, `to_str`, ...) |
-| `mire::aux::pal` | Platform Abstraction Layer bindings (`rt_io_*`, `pal_time_*`, ...) |
+| `mire::pal` | The platform layer: `sbx`, `err`, `mem`, `secure`, `root`, `file`, `dir`, `fs`, `proc`, `stdin`, `tty`, `stdio`, `io`, `env`, `socket`, `listener`, `unix`, `channel`, `secret`, `pubkey`, `random`, `thread`, `time`, `cpu` |
+| `mire::aux::pal` | Older flat bindings to the same platform layer (`rt_io_*`, `pal_time_*`, ...) |
 
 ## Usage
 
 ```toml
 # owl.toml
 [dependencies]
-    mire = "2.1.3-beta"
+    mire = "2.1.4-beta"
 ```
 
 ```mire
@@ -47,6 +48,8 @@ pub fn main: () {
 - **Module constants use `cons`**: Mire has no `pub const`; each stream module defines its own local `cons SEL_OUT = 1 :i64` / `cons SEL_ERR = 2 :i64` (matching the runtime's `rt_io_*` selector convention: 1 = stdout, 2 = stderr, 3 = stdin).
 - **Independent package**: does not require kioto as a dependency.
 - **Explicit module loading**: use `load mire::<module>`; each intermediate segment resolves to a directory listed in `[exports]` of `owl.toml`.
+- **The platform layer is `mire::pal`**: one file per category, one flat namespace. `load mire::pal::fs` brings in the filesystem bindings and nothing else; `load mire::pal` brings in every category. `mire::aux::pal` holds the older flat names and stays for compatibility.
+- **One C symbol, one type**: the standard library, Kioto, Owl and the language server share the same C symbols, so they have to declare them the same way. `tools/check_extern_types.sh` reports a symbol that two packages declare differently.
 - **PAL-backed externs**: `mire::aux::pal` declares real runtime symbols (`rt_io_write`, `rt_io_read_all`, `pal_time_monotonic_ns`, ...). No fictitious `io_*` names.
 - **Standard streams live in `mire::std`**: `in`, `out` and `err`, or the flat `std::print` / `std::read_line` / `std::flush` forms. Reads are binary-safe and never truncate at a NUL: `byte()` returns `-1` at end of input, so EOF is distinguishable from a zero byte. `available()` answers from the runtime's own buffer first.
 - **Growing collections return the new value**: `vec::push`, `map::set`, and `map::merge` may reallocate the backing storage, so they return the collection and you reassign (`set v = vec::push::i64(v 42)`). Read-only functions (`len`, `get`, `has`, `keys`, `values`, ...) take `&anything` and never move the value.
@@ -64,6 +67,19 @@ owl build
 # or, against this working tree
 mire test tests --lib-dir "$PWD/.."
 ```
+
+## Tests
+
+| File | Covers |
+|---|---|
+| `tests/bytes_test.mire` | raw buffers, endianness, embedded NULs, `bytes::str_len` |
+| `tests/pal_test.mire` | the platform layer: sandbox, errors, memory, filesystem, processes |
+| `tests/std_io.mire` | standard streams; `std_io.sh` drives the shell side |
+
+`tests/std_io.sh` builds small probe programs into a scratch directory, wires
+stdin to a controlled pipe, and compares stdout and stderr separately. That is
+the only place NUL and CRLF handling is proven end to end, because a `@[test]`
+function cannot capture its own streams.
 
 ## License
 

@@ -1,0 +1,27 @@
+// Channels (IPC) - Mire native bindings.
+//
+// A channel is a pipe between processes. The handle is an opaque integer the
+// runtime bridge hands out; the PAL keeps the typed handle behind it.
+//
+// The receive goes through `rt_channel_recv_into`, not through the PAL call
+// that returns the bytes as a structure: a structure returned by value does
+// not fit the extern ABI, while a caller-owned buffer does.
+
+module channel
+
+extern fn pal_channel_create: () :i64 lib "pal"
+extern fn pal_channel_send: (ch: i64, data: &str, len: i64) :i64 lib "pal"
+extern fn pal_channel_close: (ch: i64) lib "pal"
+extern fn rt_channel_recv_into: (ch: i64, buf: &mut str, cap: i64) :i64 lib "pal"
+
+// Create a channel. Returns a handle, or a negative value on failure.
+pub fn create: () :i64 { return pal_channel_create() }
+
+// Send bytes over a channel. Returns the number of bytes sent.
+pub fn send: (ch: i64, data: &str, len: i64) :i64 { return pal_channel_send(ch data len) }
+
+// Receive bytes into `buf`. Returns the number of bytes read.
+pub fn recv: (ch: i64, buf: &mut str, cap: i64) :i64 { return rt_channel_recv_into(ch buf cap) }
+
+// Close a channel.
+pub fn close: (ch: i64) { pal_channel_close(ch) }

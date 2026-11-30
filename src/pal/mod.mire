@@ -1,0 +1,78 @@
+// PAL (Platform Abstraction Layer) - the Mire-side home of the platform calls.
+//
+// This package is the canonical place where Mire talks to the machine. Every
+// category is one file, and the namespace is flat: a category is a namespace,
+// not a directory with more namespaces inside it.
+//
+//   load mire::pal::sbx       sandbox: capability roots, permits, unsafe scope
+//   load mire::pal::err       errors: the last error of this thread
+//   load mire::pal::backend   the platform backend registration
+//   load mire::pal::mem       raw memory and the memory counters
+//   load mire::pal::secure    memory that is wiped when it is released
+//   load mire::pal::root      capability roots
+//   load mire::pal::file      capability files
+//   load mire::pal::dir       capability directories
+//   load mire::pal::fs        filesystem calls on absolute paths
+//   load mire::pal::proc      processes: argv-based spawn, poll, collect
+//   load mire::pal::process   ending the process
+//   load mire::pal::stdin     standard input
+//   load mire::pal::tty       terminal input
+//   load mire::pal::stdio     standard output and error
+//   load mire::pal::io        diagnostics output
+//   load mire::pal::env       environment variables and the working directory
+//   load mire::pal::socket    sockets
+//   load mire::pal::listener  listeners
+//   load mire::pal::unix      unix domain sockets
+//   load mire::pal::channel   channels between processes
+//   load mire::pal::secret    secret keys
+//   load mire::pal::pubkey    public keys
+//   load mire::pal::random    random bytes
+//   load mire::pal::thread    threads
+//   load mire::pal::time      clocks
+//   load mire::pal::cpu       processors
+//
+// Loading this module pulls in every category, so a program that names the
+// categories it needs can load just those:
+//
+//   load mire::pal::fs
+//   load mire::pal::proc
+//
+// The declarations name the symbols the Avenys runtime and the PAL C layer
+// actually define (see avenys/src/pal/pal.h for the PAL ABI and
+// avenys/src/runtime/ for the rt_* runtime surface). A `pal_*` symbol is a
+// platform call; an `rt_*` symbol is a service of the language runtime - the
+// managed allocator, the string helpers, the handle bridge. The runtime is
+// written in Mire as of the bootstrap, so both families stay available under
+// the same names.
+//
+// The older binding surface lives in `mire::aux::pal`. It stays available for
+// compatibility while this package grows into the canonical location.
+
+module pal
+
+load mire::pal::sbx
+load mire::pal::err
+load mire::pal::backend
+load mire::pal::mem
+load mire::pal::secure
+load mire::pal::root
+load mire::pal::file
+load mire::pal::dir
+load mire::pal::fs
+load mire::pal::proc
+load mire::pal::process
+load mire::pal::stdin
+load mire::pal::tty
+load mire::pal::stdio
+load mire::pal::io
+load mire::pal::env
+load mire::pal::socket
+load mire::pal::listener
+load mire::pal::unix
+load mire::pal::channel
+load mire::pal::secret
+load mire::pal::pubkey
+load mire::pal::random
+load mire::pal::thread
+load mire::pal::time
+load mire::pal::cpu

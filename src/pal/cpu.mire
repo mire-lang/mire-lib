@@ -1,0 +1,24 @@
+// CPU - Mire native bindings.
+
+module cpu
+
+extern fn pal_cpu_count: () :i64 lib "pal"
+extern fn pal_cpu_time_ms: () :i64 lib "pal"
+extern fn pal_cpu_snapshot: () :ptr lib "pal"
+extern fn pal_free: (p: ptr) lib "pal"
+extern fn rt_managed_from_cstr: (cstr: ptr) :str lib "pal"
+
+// Number of processors the program may run on.
+pub fn count: () :i64 { return pal_cpu_count() }
+
+// CPU time used by the process, in milliseconds.
+pub fn time_ms: () :i64 { return pal_cpu_time_ms() }
+
+// A snapshot of the CPU state, as a human-readable line.
+pub fn snapshot: () :str {
+    set value = pal_cpu_snapshot()
+    if value == 0 { return "" }
+    set copy = rt_managed_from_cstr(value)
+    pal_free(value)
+    return copy
+}

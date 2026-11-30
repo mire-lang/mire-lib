@@ -1,0 +1,94 @@
+// Filesystem (absolute paths) - Mire native bindings.
+//
+// These calls work on absolute paths and are subject to the sandbox: a path
+// outside the capability root needs a permit. The capability-based entry
+// points live in `root`, `file` and `dir`; prefer those when the path should
+// stay inside a known subtree.
+//
+// The string-returning calls hand back a copy the caller owns; the PAL buffer
+// behind it is released before the call returns.
+
+module fs
+
+// Every call here is subject to the sandbox, so the controls over it come
+// along: a program that loads this category can open the scope it needs.
+load mire::pal::sbx
+
+extern fn pal_fs_exists: (path: &str) :bool lib "pal"
+extern fn pal_fs_mkdir: (path: &str) :bool lib "pal"
+extern fn pal_fs_rmdir: (path: &str) :bool lib "pal"
+extern fn pal_fs_unlink: (path: &str) :bool lib "pal"
+extern fn pal_fs_remove: (path: &str) :bool lib "pal"
+extern fn pal_fs_read_file: (path: &str) :ptr lib "pal"
+extern fn pal_fs_ext: (path: &str) :ptr lib "pal"
+extern fn pal_fs_dir: (path: &str) :ptr lib "pal"
+extern fn pal_fs_name: (path: &str) :ptr lib "pal"
+extern fn pal_fs_is_file: (path: &str) :bool lib "pal"
+extern fn pal_fs_copy: (src: &str, dst: &str) :bool lib "pal"
+extern fn pal_fs_move: (src: &str, dst: &str) :bool lib "pal"
+extern fn pal_fs_chmod: (path: &str, mode: &str) :bool lib "pal"
+extern fn pal_free: (p: ptr) lib "pal"
+extern fn rt_managed_from_cstr: (cstr: ptr) :str lib "pal"
+
+// True when something exists at `path`.
+pub fn exists: (path: &str) :bool { return pal_fs_exists(path) }
+
+// Create a directory.
+pub fn mkdir: (path: &str) :bool { return pal_fs_mkdir(path) }
+
+// Remove an empty directory.
+pub fn rmdir: (path: &str) :bool { return pal_fs_rmdir(path) }
+
+// Remove a file.
+pub fn unlink: (path: &str) :bool { return pal_fs_unlink(path) }
+
+// Remove a file or a directory, whichever `path` names.
+pub fn remove: (path: &str) :bool { return pal_fs_remove(path) }
+
+// Read a whole file. Returns an empty string when it cannot be read.
+pub fn read_file: (path: &str) :str {
+    set value = pal_fs_read_file(path)
+    if value == 0 { return "" }
+    set copy = rt_managed_from_cstr(value)
+    pal_free(value)
+    return copy
+}
+
+// Extension of a path, without the dot.
+pub fn ext: (path: &str) :str {
+    set value = pal_fs_ext(path)
+    if value == 0 { return "" }
+    set copy = rt_managed_from_cstr(value)
+    pal_free(value)
+    return copy
+}
+
+// Directory part of a path.
+pub fn dir: (path: &str) :str {
+    set value = pal_fs_dir(path)
+    if value == 0 { return "" }
+    set copy = rt_managed_from_cstr(value)
+    pal_free(value)
+    return copy
+}
+
+// File name part of a path.
+pub fn name: (path: &str) :str {
+    set value = pal_fs_name(path)
+    if value == 0 { return "" }
+    set copy = rt_managed_from_cstr(value)
+    pal_free(value)
+    return copy
+}
+
+// True when `path` is a regular file.
+pub fn is_file: (path: &str) :bool { return pal_fs_is_file(path) }
+
+// Copy a file.
+pub fn copy: (src: &str, dst: &str) :bool { return pal_fs_copy(src dst) }
+
+// Move a file.
+pub fn move: (src: &str, dst: &str) :bool { return pal_fs_move(src dst) }
+
+// Change the mode of a path. `mode` is an octal string, as in chmod(1).
+pub fn chmod: (path: &str, mode: &str) :bool { return pal_fs_chmod(path mode) }

@@ -1,0 +1,16 @@
+// Secure memory - Mire native bindings.
+//
+// A secure block is wiped before it is released, so a secret that lived in it
+// does not stay readable in the freed pages. A secure block is released with
+// `free`, not with `mem::free`.
+
+module secure
+
+extern fn pal_secure_alloc: (size: i64) :ptr lib "pal"
+extern fn pal_secure_free: (p: ptr) lib "pal"
+
+// Allocate memory that is wiped on release. Returns null on failure.
+pub fn alloc: (size: i64) :ptr { return pal_secure_alloc(size) }
+
+// Release a secure block, wiping it first.
+pub fn free: (p: ptr) { pal_secure_free(p) }

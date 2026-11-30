@@ -1,0 +1,30 @@
+// Standard input - Mire native bindings.
+//
+// Reads are binary safe: they copy a byte count and never stop at a NUL, so a
+// payload piped in from another process arrives byte for byte.
+//
+// The buffer belongs to the caller and has to be big enough for the bytes
+// that arrive:
+//
+//   set buffer = str::repeat("\0" 4096) :str mut
+//   set count = pal::stdin::read(buffer 4096)
+
+module stdin
+
+extern fn pal_stdin_read: (buffer: &mut str, capacity: i64) :i64 lib "pal"
+extern fn pal_stdin_available: () :i64 lib "pal"
+extern fn pal_stdin_wait: (timeout_ms: i64) :i64 lib "pal"
+extern fn pal_stdin_is_tty: () :i64 lib "pal"
+
+// Read up to `capacity` bytes. Returns the number of bytes read, 0 at end of
+// input.
+pub fn read: (buffer: &mut str, capacity: i64) :i64 { return pal_stdin_read(buffer capacity) }
+
+// Bytes waiting to be read, or 0 when nothing is ready.
+pub fn available: () :i64 { return pal_stdin_available() }
+
+// Wait until input is ready. Returns 1 when it is, 0 on timeout.
+pub fn wait: (timeout_ms: i64) :i64 { return pal_stdin_wait(timeout_ms) }
+
+// True when standard input is a terminal.
+pub fn is_tty: () :bool { return pal_stdin_is_tty() == 1 }

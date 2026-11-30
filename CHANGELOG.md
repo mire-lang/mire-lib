@@ -2,6 +2,55 @@
 
 All notable changes to the mire standard library.
 
+## [2.1.4-beta] - 2026-11-30
+
+### Added
+
+- **`mire::pal`, the platform layer of the standard library.** A new package
+  that holds the bindings to the PAL and to the runtime, one file per category:
+  `sbx`, `err`, `backend`, `mem`, `secure`, `root`, `file`, `dir`, `fs`,
+  `proc`, `process`, `stdin`, `tty`, `stdio`, `io`, `env`, `socket`,
+  `listener`, `unix`, `channel`, `secret`, `pubkey`, `random`, `thread`,
+  `time` and `cpu`. Load the categories a program needs:
+
+  ```mire
+  load mire::pal::fs
+  load mire::pal::proc
+  ```
+
+  The namespace is flat on purpose: a category is a namespace, not a directory
+  with more namespaces inside it. The package is the canonical home of the
+  platform bindings; `mire::aux::pal` stays available for compatibility.
+
+  The bindings follow the shape the PAL documents: handles are opaque
+  integers, a call reports failure through its return value, and the reason
+  for a failure is read from `pal::err::last()`. A string the PAL owns is
+  copied into a managed string and released before the call returns, so the
+  caller never has to think about which allocator freed it.
+
+  The categories that the sandbox has a say in - `fs`, `root` and `proc` -
+  bring the sandbox controls along, so a program that loads one of them can
+  open the scope it needs without naming a second category.
+
+  Two gaps are documented rather than papered over: the secret and public key
+  handles are typed structures that the extern ABI cannot carry yet, and a
+  thread cannot be started because a Mire closure is not a raw function
+  pointer.
+
+### Fixed
+
+- **The process bindings take their arguments as a vector.** `pal::proc_capture`,
+  `pal::proc_capture_in`, `pal::proc_start` and `pal::proc_start_in` in
+  `mire::aux::pal` took a bare pointer where the runtime builds the child's
+  argument vector out of a `vec[str]`. The prototypes now agree with Kioto's
+  for the same C symbols, which is what lets the standard library, Kioto and
+  Owl be loaded into the same compilation: one C symbol can only have one
+  type, and the compiler now rejects a second declaration that disagrees.
+- **`tools/check_extern_types.sh`.** A walk of the packages that are built
+  together that reports every C symbol declared with two different signatures,
+  so a mismatch is found here instead of at the next build of the package that
+  pulls both in.
+
 ## [2.1.3-beta] - 2026-11-30
 
 ### Fixed

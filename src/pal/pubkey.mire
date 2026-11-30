@@ -1,0 +1,7 @@
+// Public keys - Mire native bindings.
+//
+// The public key handle is a typed structure that the extern ABI cannot carry,
+// so the handle-based calls are not reachable from here yet. See `secret` for
+// the same gap on the private side.
+
+module pubkey

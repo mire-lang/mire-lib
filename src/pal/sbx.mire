@@ -1,0 +1,76 @@
+// Sandbox (capability-based) - Mire native bindings.
+//
+// The sandbox gates every filesystem, process and network operation behind a
+// capability root. Operations outside the root need an explicit permit; the
+// runtime opts in globally with `set_unsafe`, which is the escape hatch used by
+// the language server, the compiler driver and the freestanding bootstrap.
+//
+//   pal::sbx::set_root("/srv/project")
+//   pal::sbx::set_tool_home("/srv/owl")
+//   pal::sbx::set_unsafe(1)
+//   pal::sbx::permit("/srv/other/file")
+
+module sbx
+
+extern fn pal_sbx_set_root: (root: &str) lib "pal"
+extern fn pal_sbx_get_root: () :ptr lib "pal"
+extern fn pal_sbx_set_tool_home: (path: &str) lib "pal"
+extern fn pal_sbx_get_tool_home: () :ptr lib "pal"
+extern fn pal_sbx_set_unsafe: (depth: i64) :bool lib "pal"
+extern fn pal_sbx_unsafe_depth: () :i64 lib "pal"
+extern fn pal_sbx_permit: (path: &str) :bool lib "pal"
+extern fn pal_sbx_permit_or_error: (path: &str) :bool lib "pal"
+extern fn pal_sbx_reason: () :i64 lib "pal"
+extern fn pal_sbx_reason_text: () :ptr lib "pal"
+extern fn pal_sbx_detail: () :ptr lib "pal"
+extern fn rt_managed_from_cstr: (cstr: ptr) :str lib "pal"
+
+// Set the capability root: every path outside it needs an explicit permit.
+pub fn set_root: (root: &str) { pal_sbx_set_root(root) }
+
+// The current capability root, or an empty string when none is set.
+pub fn root: () :str {
+    set value = pal_sbx_get_root()
+    if value == 0 { return "" }
+    return rt_managed_from_cstr(value)
+}
+
+// Authorise a second readable subtree, next to the project root.
+pub fn set_tool_home: (path: &str) { pal_sbx_set_tool_home(path) }
+
+// The authorised tool home, or an empty string when none is set.
+pub fn tool_home: () :str {
+    set value = pal_sbx_get_tool_home()
+    if value == 0 { return "" }
+    return rt_managed_from_cstr(value)
+}
+
+// Open the unsafe scope: every absolute path becomes readable. Returns false
+// when the depth budget is exhausted.
+pub fn set_unsafe: (depth: i64) :bool { return pal_sbx_set_unsafe(depth) }
+
+// Current unsafe depth for this thread.
+pub fn unsafe_depth: () :i64 { return pal_sbx_unsafe_depth() }
+
+// True when `path` may be accessed under the current sandbox rules.
+pub fn permit: (path: &str) :bool { return pal_sbx_permit(path) }
+
+// Like `permit`, but records the reason when the path is denied.
+pub fn permit_or_error: (path: &str) :bool { return pal_sbx_permit_or_error(path) }
+
+// Why the most recent permit was denied.
+pub fn reason: () :i64 { return pal_sbx_reason() }
+
+// Human-readable form of `reason`.
+pub fn reason_text: () :str {
+    set value = pal_sbx_reason_text()
+    if value == 0 { return "" }
+    return rt_managed_from_cstr(value)
+}
+
+// Detail of the most recent sandbox decision.
+pub fn detail: () :str {
+    set value = pal_sbx_detail()
+    if value == 0 { return "" }
+    return rt_managed_from_cstr(value)
+}

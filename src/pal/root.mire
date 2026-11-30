@@ -1,0 +1,25 @@
+// Capability roots - Mire native bindings.
+//
+// A root is the anchor for every path below it: opening one is the same
+// decision as trusting that subtree. The PAL keeps its resources behind typed
+// handles; the runtime bridge encodes them as opaque integers, so a program
+// cannot confuse a root with a file or a socket.
+
+module root
+
+// Opening a root is a decision the sandbox has a say in, so the controls over
+// it come along.
+load mire::pal::sbx
+
+extern fn rt_pal_root_open: (path: &str) :i64 lib "pal"
+extern fn rt_pal_root_close: (root: i64) lib "pal"
+extern fn rt_pal_root_remove: (root: i64, path: &str) :bool lib "pal"
+
+// Open `path` as a root. Returns a handle, or 0 when it cannot be opened.
+pub fn open: (path: &str) :i64 { return rt_pal_root_open(path) }
+
+// Close a root handle.
+pub fn close: (root: i64) { rt_pal_root_close(root) }
+
+// Remove `path` relative to `root`.
+pub fn remove: (root: i64, path: &str) :bool { return rt_pal_root_remove(root path) }

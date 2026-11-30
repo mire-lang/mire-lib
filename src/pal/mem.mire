@@ -1,0 +1,60 @@
+// Memory - Mire native bindings.
+//
+// The PAL owns the raw memory of a program: the blocks it hands out are
+// released with `free`, and a block that came from `secure::alloc` is released
+// with `secure::free` so the allocator can wipe it first.
+//
+// These are the platform allocator, not the managed allocator the language
+// runtime uses for Mire strings and collections. A program that manages its
+// own memory uses these; a program that lets the runtime manage it does not
+// have to know they exist.
+
+module mem
+
+extern fn pal_alloc: (size: i64) :ptr lib "pal"
+extern fn pal_realloc: (p: ptr, new_size: i64) :ptr lib "pal"
+extern fn pal_free: (p: ptr) lib "pal"
+extern fn pal_memory_reserve: (size: i64) :ptr lib "pal"
+extern fn pal_memory_release: (region: ptr, size: i64) :bool lib "pal"
+extern fn pal_mem_total: () :i64 lib "pal"
+extern fn pal_mem_available: () :i64 lib "pal"
+extern fn pal_mem_process: () :i64 lib "pal"
+extern fn pal_mem_process_bytes: () :i64 lib "pal"
+extern fn pal_mem_format: (bytes: i64) :ptr lib "pal"
+extern fn rt_managed_from_cstr: (cstr: ptr) :str lib "pal"
+
+// Allocate raw memory. Returns null on failure.
+pub fn alloc: (size: i64) :ptr { return pal_alloc(size) }
+
+// Resize a block. Returns null on failure; the old block is untouched then.
+pub fn realloc: (p: ptr, new_size: i64) :ptr { return pal_realloc(p new_size) }
+
+// Release a block.
+pub fn free: (p: ptr) { pal_free(p) }
+
+// Reserve a region of memory. Returns null on failure.
+pub fn reserve: (size: i64) :ptr { return pal_memory_reserve(size) }
+
+// Release a reserved region.
+pub fn release: (region: ptr, size: i64) :bool { return pal_memory_release(region size) }
+
+// Total memory of the machine.
+pub fn total: () :i64 { return pal_mem_total() }
+
+// Memory still available on the machine.
+pub fn available: () :i64 { return pal_mem_available() }
+
+// Memory used by the process.
+pub fn process: () :i64 { return pal_mem_process() }
+
+// Resident memory of the process, in bytes.
+pub fn process_bytes: () :i64 { return pal_mem_process_bytes() }
+
+// Human-readable form of a byte count, such as "1.5 MiB".
+pub fn format: (bytes: i64) :str {
+    set value = pal_mem_format(bytes)
+    if value == 0 { return "" }
+    set copy = rt_managed_from_cstr(value)
+    pal_free(value)
+    return copy
+}

@@ -1,0 +1,15 @@
+// Unix domain sockets - Mire native bindings.
+//
+// A unix listener is a listener handle, so it is closed with
+// `listener::close`; the connect side is a socket handle.
+
+module unix
+
+extern fn rt_pal_unix_connect: (path: &str, flags: i32) :i64 lib "pal"
+extern fn rt_pal_unix_bind: (path: &str, flags: i32) :i64 lib "pal"
+
+// Connect to a unix socket. Returns a handle, or a negative value on failure.
+pub fn connect: (path: &str, flags: i32) :i64 { return rt_pal_unix_connect(path flags) }
+
+// Listen on a unix socket path. Returns a handle, or a negative value.
+pub fn bind: (path: &str, flags: i32) :i64 { return rt_pal_unix_bind(path flags) }

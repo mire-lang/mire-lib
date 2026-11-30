@@ -1,0 +1,194 @@
+// pal package tests: the sandbox, the error channel, the memory calls, the
+// capability filesystem and the process bridge.
+//
+//   mire test tests/pal_test.mire --lib-dir "$PWD/.."
+//
+// The filesystem cases work inside a directory of their own and clean up
+// after themselves, so a run leaves nothing behind.
+
+load mire::pal
+load mire::str
+load mire::vec
+
+// ── sandbox ──────────────────────────────────────────────────────────────────
+
+@[test]
+pub fn unsafe_scope_opens_and_reports_its_depth: () :bool {
+    set opened = pal::sbx::set_unsafe(1)
+    set depth = pal::sbx::unsafe_depth()
+    return opened && depth == 1
+}
+
+@[test]
+pub fn a_path_outside_the_root_is_denied: () :bool {
+    // The unsafe scope is closed first: it outlives a single test, and a scope
+    // that is open permits every path, which would make the denial vacuous.
+    pal::sbx::set_unsafe(0)
+    pal::sbx::set_root("/tmp/opencode")
+    return pal::sbx::permit("/etc/hostname") == false
+}
+
+@[test]
+pub fn a_path_inside_the_root_is_permitted: () :bool {
+    pal::sbx::set_unsafe(0)
+    pal::sbx::set_root("/tmp/opencode")
+    return pal::sbx::permit("/tmp/opencode/file.txt")
+}
+
+@[test]
+pub fn the_denial_reason_is_readable: () :bool {
+    pal::sbx::set_unsafe(0)
+    pal::sbx::set_root("/tmp/opencode")
+    pal::sbx::permit_or_error("/etc/hostname")
+    return str::len(pal::sbx::reason_text()) > 0
+}
+
+// ── errors ───────────────────────────────────────────────────────────────────
+
+@[test]
+pub fn a_denied_path_records_an_error: () :bool {
+    pal::sbx::set_unsafe(0)
+    pal::sbx::set_root("/tmp/opencode")
+    pal::err::clear()
+    set before = pal::err::last()
+    // The read is refused, and the refusal is what puts an error on the
+    // channel.
+    set content = pal::fs::read_file("/etc/hostname")
+    set after = pal::err::last()
+    return content == "" && after != before
+}
+
+@[test]
+pub fn an_error_code_has_a_text: () :bool {
+    return str::len(pal::err::text(pal::err::last())) > 0
+}
+
+// ── memory ───────────────────────────────────────────────────────────────────
+
+@[test]
+pub fn memory_can_be_allocated_and_released: () :bool {
+    set block = pal::mem::alloc(64)
+    if block == 0 {
+        return false
+    }
+    pal::mem::free(block)
+    return true
+}
+
+@[test]
+pub fn a_byte_count_is_formatted: () :bool {
+    return str::len(pal::mem::format(1536)) > 0
+}
+
+@[test]
+pub fn secure_memory_can_be_allocated_and_released: () :bool {
+    set block = pal::secure::alloc(32)
+    if block == 0 {
+        return false
+    }
+    pal::secure::free(block)
+    return true
+}
+
+// ── randomness, time, cpu, environment ───────────────────────────────────────
+
+@[test]
+pub fn random_bytes_are_filled: () :bool {
+    set buffer = str::repeat("\0" 16) :str mut
+    return pal::random::fill(buffer 16)
+}
+
+@[test]
+pub fn the_wall_clock_moves: () :bool {
+    return pal::time::now_ms() > 0
+}
+
+@[test]
+pub fn the_monotonic_clock_moves: () :bool {
+    return pal::time::monotonic_ns() > 0
+}
+
+@[test]
+pub fn the_processor_count_is_known: () :bool {
+    return pal::cpu::count() > 0
+}
+
+@[test]
+pub fn the_working_directory_is_known: () :bool {
+    return str::len(pal::env::cwd()) > 0
+}
+
+// ── filesystem ───────────────────────────────────────────────────────────────
+
+@[test]
+pub fn a_file_can_be_written_and_read_back: () :bool {
+    pal::sbx::set_unsafe(1)
+    set dir = "/tmp/opencode/mire-pal-test"
+    set path = dir + "/probe.txt"
+    pal::fs::mkdir(dir)
+    set root = pal::root::open(dir)
+    if root == 0 {
+        return false
+    }
+    set handle = pal::file::open(root "probe.txt" 6 :i32)
+    if handle == 0 {
+        pal::root::close(root)
+        return false
+    }
+    set written = pal::file::write(handle "pal probe" 9)
+    pal::file::close(handle)
+    pal::root::close(root)
+    set content = pal::fs::read_file(path)
+    pal::fs::unlink(path)
+    pal::fs::rmdir(dir)
+    return written == 9 && content == "pal probe"
+}
+
+@[test]
+pub fn a_directory_can_be_walked: () :bool {
+    pal::sbx::set_unsafe(1)
+    set dir = "/tmp/opencode/mire-pal-test-walk"
+    set path = dir + "/probe.txt"
+    pal::fs::mkdir(dir)
+    set root = pal::root::open(dir)
+    if root == 0 {
+        return false
+    }
+    set handle = pal::file::open(root "probe.txt" 6 :i32)
+    if handle == 0 {
+        pal::root::close(root)
+        return false
+    }
+    pal::file::write(handle "x" 1)
+    pal::file::close(handle)
+    set listing = pal::dir::open(root ".")
+    if listing == 0 {
+        pal::root::close(root)
+        return false
+    }
+    set buffer = str::repeat("\0" 256) :str mut
+    set count = pal::dir::next_name(listing buffer 256)
+    pal::dir::close(listing)
+    pal::root::close(root)
+    pal::fs::unlink(path)
+    pal::fs::rmdir(dir)
+    return count > 0
+}
+
+@[test]
+pub fn a_path_is_split_into_its_parts: () :bool {
+    pal::sbx::set_unsafe(1)
+    return pal::fs::name("/tmp/opencode/probe.txt") == "probe.txt" && pal::fs::ext("/tmp/opencode/probe.txt") == "txt"
+}
+
+// ── processes ────────────────────────────────────────────────────────────────
+
+@[test]
+pub fn a_process_is_captured_without_a_shell: () :bool {
+    set args = vec::with::capacity::str(4) mut
+    set args = vec::push::str(args "pal proc probe")
+    set output = pal::proc::capture("echo" args)
+    // The argument arrives as one piece: a shell would have split it on the
+    // space, and a caller that meant one argument would see two words.
+    return str::len(output) > 0 && pal::proc::last_exit() == 0
+}

@@ -1,0 +1,14 @@
+// Process control - Mire native bindings.
+//
+// The PAL-level process handle is a typed structure that the extern ABI
+// cannot carry, so the handle-based calls - create, wait, kill, close - are
+// not reachable from here yet. The runtime bridge in `proc` covers the same
+// ground with opaque integers. What is left here is the one call that needs
+// no handle at all: ending the process.
+
+module process
+
+extern fn pal_process_exit: (status_code: i32) lib "pal"
+
+// End the process with `status_code`. This call does not return.
+pub fn exit: (status_code: i32) { pal_process_exit(status_code) }

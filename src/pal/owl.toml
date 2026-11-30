@@ -1,0 +1,33 @@
+[project]
+name = "pal"
+entry = "mod.mire"
+
+# One file per category. The namespace is flat on purpose: `mire::pal::sbx`
+# is a category, not a directory with more categories inside it.
+[exports]
+sbx = "sbx.mire"
+err = "err.mire"
+backend = "backend.mire"
+mem = "mem.mire"
+secure = "secure.mire"
+root = "root.mire"
+file = "file.mire"
+dir = "dir.mire"
+fs = "fs.mire"
+proc = "proc.mire"
+process = "process.mire"
+stdin = "stdin.mire"
+tty = "tty.mire"
+stdio = "stdio.mire"
+io = "io.mire"
+env = "env.mire"
+socket = "socket.mire"
+listener = "listener.mire"
+unix = "unix.mire"
+channel = "channel.mire"
+secret = "secret.mire"
+pubkey = "pubkey.mire"
+random = "random.mire"
+thread = "thread.mire"
+time = "time.mire"
+cpu = "cpu.mire"

@@ -1,0 +1,20 @@
+// Threads - Mire native bindings.
+//
+// The PAL spawns a thread from a raw function pointer, and a Mire closure is
+// not a raw function pointer: it is a function reference plus an environment
+// the compiler allocates. The runtime bridge wraps that pair into the shape
+// the PAL expects, but the bridge takes the pair as two pointers, and the
+// language has no way to name the function half of a closure yet.
+//
+// So the spawning call is not reachable from here. The join is: the thread
+// identifier the PAL hands out is an integer, and the result is written into
+// storage the caller owns.
+
+module thread
+
+extern fn pal_thread_join: (tid: i64, ret_storage: ptr) :i64 lib "pal"
+
+// Wait for a thread to finish. Returns the exit value of the thread, or -1
+// when it could not be joined. `ret_storage` is storage the caller owns for
+// the return value; it may be null when the value is not needed.
+pub fn join: (tid: i64, ret_storage: ptr) :i64 { return pal_thread_join(tid ret_storage) }

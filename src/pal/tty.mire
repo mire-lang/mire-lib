@@ -1,0 +1,12 @@
+// Terminal input - Mire native bindings.
+//
+// A line read here comes from the terminal itself, not from standard input,
+// so it does not consume a byte that a pipe delivered.
+
+module tty
+
+extern fn pal_tty_read_line: (buffer: &mut str, capacity: i64) :i64 lib "pal"
+
+// Read one line from the terminal into `buffer`. Returns the number of bytes
+// read, without the line terminator.
+pub fn read_line: (buffer: &mut str, capacity: i64) :i64 { return pal_tty_read_line(buffer capacity) }

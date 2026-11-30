@@ -1,0 +1,11 @@
+// Diagnostics output - Mire native bindings.
+//
+// The channel the runtime uses for its own diagnostics: a message that goes
+// here is meant to be read by whoever runs the program, not by the program.
+
+module io
+
+extern fn pal_io_print_err: (msg: &str) lib "pal"
+
+// Write a diagnostic message to standard error.
+pub fn print_err: (msg: &str) { pal_io_print_err(msg) }

@@ -1,0 +1,21 @@
+// Standard streams - Mire native bindings.
+//
+// Stream selectors: 1 = stdout, 2 = stderr.
+//
+// The write takes the byte count, so a payload with embedded NULs arrives
+// intact; a string that ends at its first NUL would not.
+
+module stdio
+
+extern fn pal_stdio_write: (selector: i64, buffer: &str, length: i64) :i64 lib "pal"
+extern fn pal_stdio_error: (selector: i64) :i64 lib "pal"
+extern fn pal_stdio_clear_error: (selector: i64) :i64 lib "pal"
+
+// Write bytes to a stream. Returns bytes written, or -1 on error.
+pub fn write: (selector: i64, buffer: &str, length: i64) :i64 { return pal_stdio_write(selector buffer length) }
+
+// Error state of a stream: 0 when the stream is healthy.
+pub fn error: (selector: i64) :i64 { return pal_stdio_error(selector) }
+
+// Clear the error state of a stream.
+pub fn clear_error: (selector: i64) :i64 { return pal_stdio_clear_error(selector) }

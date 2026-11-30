@@ -28,6 +28,7 @@ repository.
 | File | Covers |
 |---|---|
 | `bytes_test.mire` | raw buffers, endianness, embedded NULs, `bytes::str_len` |
+| `pal_test.mire` | the platform layer: sandbox, errors, memory, filesystem, processes |
 | `std_io.mire` | standard streams; `std_io.sh` drives the shell side |
 
 `std_io.sh` builds small probe programs into a scratch directory, wires stdin to
@@ -47,3 +48,14 @@ MIRE=/path/to/mire tests/std_io.sh
 `src/` and `owl.toml` into `~/.owl/libs/mire`, smoke-checks `mire::std` and
 `mire::vec`, and runs `tests/std_io.sh`. The language itself is covered by the
 compiler's own suite in `../avenys`; these files only cover this package.
+
+`tools/check_extern_types.sh` guards the other edge of this package: the
+standard library, Kioto, Owl and the language server share the same C symbols,
+so a symbol that two of them declare differently has to be found before the
+next build that loads both. The script reports those symbols and exits
+quietly when there are none.
+
+```bash
+tools/check_extern_types.sh          # the packages that are built together
+tools/check_extern_types.sh --all    # every package in the tree
+```

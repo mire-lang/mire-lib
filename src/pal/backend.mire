@@ -1,0 +1,13 @@
+// PAL backend registration - Mire native bindings.
+//
+// The PAL dispatches every platform call through a backend. A program that
+// links the PAL statically registers the backend once, before its first
+// platform call; a program that reaches the PAL through the runtime inherits
+// the registration the runtime already did.
+
+module backend
+
+extern fn pal_backend_register: () :i32 lib "pal"
+
+// Register the platform backend. Returns 0 on success.
+pub fn register: () :i32 { return pal_backend_register() }

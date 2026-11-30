@@ -1,0 +1,54 @@
+// Capability files - Mire native bindings.
+//
+// A file is opened relative to a root, so it cannot reach outside the
+// capability the root represents. The handle is opaque: it is not a file
+// descriptor, and its numeric value says nothing about the file.
+//
+// The buffer of a read is owned by the caller and has to be big enough for
+// the bytes that arrive:
+//
+//   set buffer = str::repeat("\0" 4096) :str mut
+//   set count = pal::file::read(handle buffer 4096)
+//   set text = str::substr(buffer 0 count)
+
+module file
+
+// Flags for `open`. READ and WRITE are access modes; CREATE, TRUNCATE and
+// APPEND only mean anything alongside WRITE.
+cons OPEN_READ = 1 :i32
+cons OPEN_WRITE = 2 :i32
+cons OPEN_CREATE = 4 :i32
+cons OPEN_TRUNCATE = 8 :i32
+cons OPEN_APPEND = 16 :i32
+
+// Origin for `seek`.
+cons SEEK_BEGIN = 0 :i32
+cons SEEK_CURRENT = 1 :i32
+cons SEEK_END = 2 :i32
+
+extern fn rt_pal_file_open: (root: i64, path: &str, flags: i32) :i64 lib "pal"
+extern fn rt_pal_file_read: (file: i64, buffer: &mut str, capacity: i64) :i64 lib "pal"
+extern fn rt_pal_file_write: (file: i64, data: &str, length: i64) :i64 lib "pal"
+extern fn rt_pal_file_seek: (file: i64, offset: i64, origin: i32) :i64 lib "pal"
+extern fn rt_pal_file_size: (file: i64) :i64 lib "pal"
+extern fn rt_pal_file_close: (file: i64) lib "pal"
+
+// Open `path` relative to `root`. Returns a handle, or 0 when it cannot be
+// opened.
+pub fn open: (root: i64, path: &str, flags: i32) :i64 { return rt_pal_file_open(root path flags) }
+
+// Read up to `capacity` bytes into `buffer`. Returns the number of bytes
+// read, 0 at end of file.
+pub fn read: (file: i64, buffer: &mut str, capacity: i64) :i64 { return rt_pal_file_read(file buffer capacity) }
+
+// Write `length` bytes. Returns the number of bytes written, or -1 on error.
+pub fn write: (file: i64, data: &str, length: i64) :i64 { return rt_pal_file_write(file data length) }
+
+// Move the file position. Returns the new position, or -1 on error.
+pub fn seek: (file: i64, offset: i64, origin: i32) :i64 { return rt_pal_file_seek(file offset origin) }
+
+// Size of the file in bytes.
+pub fn size: (file: i64) :i64 { return rt_pal_file_size(file) }
+
+// Close a file handle.
+pub fn close: (file: i64) { rt_pal_file_close(file) }
