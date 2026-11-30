@@ -30,18 +30,13 @@ extern fn rt_vecs_pop_ptr: (list :&vec[str]) :str lib "pal"
 extern fn rt_vecs_get_ptr: (list, index :i64) :str lib "pal"
 extern fn rt_vecs_first: (list :&vec[i64], line :i64, col :i64, file :str) :i64 lib "pal"
 extern fn rt_vecs_last: (list :&vec[i64], line :i64, col :i64, file :str) :i64 lib "pal"
-extern fn rt_vecs_remove: (list :&vec[i64], index :i64) lib "pal"
 extern fn rt_vecs_clear: (list :&vec[i64]) lib "pal"
 extern fn rt_vecs_sort: (list :&vec[i64]) lib "pal"
 extern fn rt_vecs_reverse: (list :&vec[i64]) lib "pal"
-extern fn rt_vecs_unique: (list :&vec[i64]) lib "pal"
-extern fn rt_vecs_contains_i64: (list :&vec[i64], value :i64) :bool lib "pal"
+extern fn rt_memcpy_fast: (dst :ptr, src :ptr, size :i64) lib "pal"
 extern fn rt_panic_loc: (msg :str, line :i64, col :i64, file :str) lib "pal"
-extern fn rt_vecs_index_of_i64: (list :&vec[i64], value :i64) :i64 lib "pal"
-extern fn rt_vecs_slice: (list :&vec[i64], start :i64, end :i64) :vec[i64] lib "pal"
 extern fn rt_vecs_flatten: (list :&vec[i64]) :vec[i64] lib "pal"
 extern fn rt_vecs_concat: (list :&vec[i64], other :&vec[i64]) lib "pal"
-extern fn rt_vecs_clone: (list :&vec[i64]) :vec[i64] lib "pal"
 extern fn rt_strings_join_list: (list :&vec[str], sep :&str) :str lib "pal"
 
 // ── len ─────────────────────────────────────────────────────────
@@ -163,7 +158,21 @@ pub fn last: () {
 }
 
 // ── remove ──────────────────────────────────────────────────────
-pub fn remove: (v :&vec[i64], index :i64) { rt_vecs_remove(v, index) }
+// In-place shift of the tail over the removed slot, matching rt_list_remove.
+// The header length is the only state that changes; the backing block and its
+// capacity are untouched, so no allocation is involved.
+pub fn remove: (v :&vec[i64], index :i64) {
+    set base = (v :ptr) mut
+    if base == 0 { return }
+    set n = base[0]
+    if index < 0 || index >= n { return }
+    set i = index mut
+    while i < n - 1 {
+        set base[i + 1] = base[i + 2]
+        set i += 1
+    }
+    set base[0] = n - 1
+}
 
 // ── clear ───────────────────────────────────────────────────────
 pub fn clear: (v :&vec[i64]) {
@@ -331,7 +340,38 @@ pub fn reverse: (v :&vec[i64]) :vec[i64] {
 }
 
 // ── unique ──────────────────────────────────────────────────────
-pub fn unique: (v :&vec[i64]) :vec[i64] { return rt_vecs_unique(v) }
+// Preserves first-occurrence order, matching rt_lists_unique. The output is
+// allocated once at the maximum possible size and its length is written after
+// the scan, so the inner loop only reads the values already kept.
+pub fn unique: (v :&vec[i64]) :vec[i64] {
+    set n = vec::len(v)
+    set cap = 4 :i64 mut
+    if n > 0 { set cap = n }
+    set out = vec::with::capacity::i64(cap) mut
+    set source = (v :ptr)
+    set dest = (out :ptr) mut
+    set out_len = 0 :i64 mut
+    set i = 0 :i64 mut
+    while i < n {
+        set value = source[i + 1]
+        set seen = false :bool mut
+        set j = 0 :i64 mut
+        while j < out_len {
+            if dest[j + 1] == value {
+                set seen = true
+                break
+            }
+            set j += 1
+        }
+        if !seen {
+            set dest[out_len + 1] = value
+            set out_len += 1
+        }
+        set i += 1
+    }
+    set dest[0] = out_len
+    return out
+}
 
 // ── contains ────────────────────────────────────────────────────
 // A linear scan over the elements, in Mire rather than through the PAL. It
@@ -367,7 +407,28 @@ pub fn index: () {
 }
 
 // ── slice ───────────────────────────────────────────────────────
-pub fn slice: (v :&vec[i64], start :i64, end :i64) :vec[i64] { return rt_vecs_slice(v, start, end) }
+// Clamps the bounds, allocates exactly `end - start` elements and copies them
+// in one memcpy. The previous version called into the C runtime; the layout is
+// the same, so this is a straight substitution with no extra allocation.
+pub fn slice: (v :&vec[i64], start :i64, end :i64) :vec[i64] {
+    set n = vec::len(v)
+    // Not `first`/`last`: those are exported functions in this module, and a
+    // reassignment through a name that also names a function currently binds to
+    // a fresh local instead of the one declared above.
+    set lo = start mut
+    set hi = end mut
+    if lo < 0 { set lo = 0 }
+    if hi > n { set hi = n }
+    if lo >= hi { return vec::with::capacity::i64(0) }
+    set count = hi - lo
+    set out = vec::with::capacity::i64(count) mut
+    set source = rt_ptr_add((v :ptr) 8 + lo * 8)
+    set destination = rt_ptr_add((out :ptr) 8)
+    rt_memcpy_fast(destination source count * 8)
+    set header = (out :ptr) mut
+    set header[0] = count
+    return out
+}
 
 // ── flatten ─────────────────────────────────────────────────────
 pub fn flatten: (v :&vec[i64]) :vec[i64] { return rt_vecs_flatten(v) }
@@ -376,7 +437,18 @@ pub fn flatten: (v :&vec[i64]) :vec[i64] { return rt_vecs_flatten(v) }
 pub fn concat: (v :&vec[i64], other :&vec[i64]) { rt_vecs_concat(v, other) }
 
 // ── clone ───────────────────────────────────────────────────────
-pub fn clone: (v :&vec[i64]) :vec[i64] { return rt_vecs_clone(v) }
+pub fn clone: (v :&vec[i64]) :vec[i64] {
+    set count = vec::len(v)
+    set result = vec::with::capacity::i64(count) mut
+    if count > 0 {
+        set source = rt_ptr_add((v :ptr) 8)
+        set destination = rt_ptr_add((result :ptr) 8)
+        rt_memcpy_fast(destination source count * 8)
+        set result_header = (result :ptr) mut
+        set result_header[0] = count
+    }
+    return result
+}
 
 // ── binary ──────────────────────────────────────────────────────
 pub fn binary: () {

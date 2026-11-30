@@ -1,54 +1,24 @@
-// Mire Standard Library v2.1.0-beta
+// Mire Standard Library v2.1.3-beta
 // Reorganized stdlib: alloc/, std/, aux/
 //
 // This is the main entry point. It re-exports all public modules.
 
+module mire
+
 // alloc/ - Memory management and data structures
-pub use mire::alloc::vec
-pub use mire::alloc::map
-pub use mire::alloc::str
-pub use mire::alloc::arr
-pub use mire::alloc::bytes
-pub use mire::alloc::maybe
-pub use mire::alloc::result
+load mire::alloc::vec
+load mire::alloc::map
+load mire::alloc::str
+load mire::alloc::arr
+load mire::alloc::bytes
+load mire::alloc::maybe
+load mire::alloc::result
 
 // std/ - Platform operations via PAL
-pub use mire::std
+load mire::std
 
 // aux/ - Auxiliary: macros, panic, test, startup, backtrace
-pub use mire::aux::macros
-
-// Re-export macros at top level for convenience
-pub use mire::aux::macros::assert
-pub use mire::aux::macros::dbg
-pub use mire::aux::macros::panic
-pub use mire::aux::macros::unreachable
-pub use mire::aux::macros::assert_eq
-pub use mire::aux::macros::assert_ne
-pub use mire::aux::macros::trace_i64
-
-// The prelude: commonly used items that can be glob-imported with `load mire::prelude`
-pub module prelude {
-    pub use mire::alloc::vec
-    pub use mire::alloc::map
-    pub use mire::alloc::str
-    pub use mire::alloc::arr
-    pub use mire::alloc::bytes
-    pub use mire::alloc::maybe
-    pub use mire::alloc::result
-    pub use mire::std
-    pub use mire::aux::macros::assert
-    pub use mire::aux::macros::dbg
-    pub use mire::aux::macros::panic
-    pub use mire::aux::macros::unreachable
-    pub use mire::aux::macros::assert_eq
-    pub use mire::aux::macros::assert_ne
-    pub use mire::aux::macros::trace_i64
-}
-
-fn main: () :bool {
-    return true
-}
+load mire::aux::macros
 
 // ── status() ──────────────────────────────────────────────────────────
 // Returns a phpinfo-style console report of the library: name, version,
@@ -56,14 +26,7 @@ fn main: () :bool {
 // Intended for `use dasu(mire::status())` or direct `use mire::status()`
 // to inspect what a loaded library provides.
 pub fn status: () :str {
-    set report = "════════════════════════════════════════════════════════════════" :str mut
-    set report = report + "\nLibrary:    mire" + "\n"
-    set report = report + "Version:    2.1.0-beta" + "\n"
-    set report = report + "Description: Library for the Mire language - stdlib reorganization (beta)" + "\n"
-    set report = report + "Runtime:    Mire / Avenys (minimal tier)" + "\n"
-    set report = report + "Exports:    vec, map, str, arr, bytes, maybe, result, std, prelude" + "\n"
-    set report = report + "Modules:    alloc/, std/, aux/" + "\n"
-    set report = report + "Status:     active (beta)" + "\n"
-    set report = report + "═══════════════════════════════════════════════════════════════" + "\n"
-    return report
+    // Kept as one literal: a `report + ...` chain this long is mis-compiled
+    // by the current optimizer (lines get reordered).
+    return "════════════════════════════════════════════════════════════════\nLibrary:      mire\nVersion:      2.1.3-beta\nStatus:       beta (active)\nABI:          mire >=0.15.0, abi 1\nDescription:  Core library for Mire - vec, map, str, arr, bytes, maybe, result, std, macros\nRuntime:      Mire / Avenys (minimal tier)\nRegistry:     mor\nNamespaces:\n  mire::alloc   vec, map, str, arr, bytes, maybe, result\n  mire::std     in, out, err (PAL-backed streams)\n  mire::aux     macros, pal (PAL C ABI bindings)\nExports:      vec, map, str, arr, bytes, maybe, result, std, prelude, macros\nDependencies: none (independent package)\nNative:       none\nKnown limits: beta; JSON and TOML live in ilogical::format (pure Mire)\n════════════════════════════════════════════════════════════════\n"
 }

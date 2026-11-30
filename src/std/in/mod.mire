@@ -44,6 +44,12 @@ pub fn all: () :str { return pal::io_read_all() }
 // never consumes input, so a later read still sees everything.
 pub fn available: () :i64 { return pal::io_available() }
 
+// Wait for input to arrive, up to `timeout_ms` milliseconds. Returns 1 when
+// input is ready and 0 when the wait ran out. A program that has work of its
+// own between messages — a language server, for instance — waits here instead
+// of spinning over `available()`.
+pub fn wait: (timeout_ms :i64) :i64 { return pal::io_wait(timeout_ms) }
+
 // True when stdin is an interactive terminal. Piped input is not, which is how a
 // program tells "a human is typing" from "another process is feeding me".
 pub fn is_tty: () :bool { return pal::io_is_tty() == 1 }

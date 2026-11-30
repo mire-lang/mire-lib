@@ -46,6 +46,7 @@ extern fn rt_io_read_bytes: (count: i64) :str lib "pal"
 extern fn rt_io_read_all: () :str lib "pal"
 extern fn rt_io_available: () :i64 lib "pal"
 extern fn rt_io_is_tty: () :i64 lib "pal"
+extern fn rt_io_wait: (timeout_ms: i64) :i64 lib "pal"
 
 // Write bytes to a stream. Returns bytes written, or -1 on error.
 pub fn io_write: (selector: i64, data: &str) :i64 { return rt_io_write(selector, data) }
@@ -92,6 +93,156 @@ pub fn io_available: () :i64 { return rt_io_available() }
 // True (1) when stdin is a TTY.
 pub fn io_is_tty: () :i64 { return rt_io_is_tty() }
 
+// Wait for input to arrive, up to `timeout_ms` milliseconds. Returns 1 when
+// input is ready and 0 when the wait ran out.
+pub fn io_wait: (timeout_ms: i64) :i64 { return rt_io_wait(timeout_ms) }
+
+// ── Processes ───────────────────────────────────────────────────────────────
+// A process is spawned with an explicit argument vector: the command and every
+// argument are handed to the PAL separately, so no argument can be
+// reinterpreted as shell syntax. The PAL forks, execs and captures the child's
+// output through a pipe; the child's exit status stays readable afterwards.
+//
+// `rt_proc_capture_argv2` is the argv-based entry point. The older shell
+// bridge (`rt_proc_shell`) runs `/bin/sh -c`, which turns every argument into
+// a command injection surface, so it is not used here.
+
+extern fn rt_proc_capture_argv2: (cmd: &str, args: ptr, cwd: &str, merge: i64) :str lib "pal"
+extern fn rt_proc_last_exit: () :i64 lib "pal"
+extern fn rt_proc_start_argv2: (cmd: &str, args: ptr, cwd: &str, merge: i64) :i64 lib "pal"
+extern fn rt_proc_poll: (id: i64) :i64 lib "pal"
+extern fn rt_proc_take: (id: i64) :str lib "pal"
+extern fn rt_proc_cancel: (id: i64) lib "pal"
+
+// Run `cmd` with `args` — a vector of arguments, as built by `mire::vec` — and
+// capture its standard output and error. Returns the captured text; the exit
+// status of the child is left for `proc_last_exit`.
+pub fn proc_capture: (cmd: &str, args: ptr) :str { return rt_proc_capture_argv2(cmd args "" 1) }
+
+// Run `cmd` with `args` from `cwd`. An empty `cwd` keeps the current one.
+pub fn proc_capture_in: (cmd: &str, args: ptr, cwd: &str) :str { return rt_proc_capture_argv2(cmd args cwd 1) }
+
+// Exit status of the last captured process: the child's own code, 127 when the
+// process could not be spawned and 126 when the working directory was unusable.
+pub fn proc_last_exit: () :i64 { return rt_proc_last_exit() }
+
+// ── Background processes ─────────────────────────────────────────────────────
+// The capture above blocks until the child is done. A program that has to keep
+// serving other work — a language server running a compiler, for instance —
+// starts the child in the background instead and collects its output later.
+//
+//   set job = pal::proc_start("mire" args)
+//   ... other work ...
+//   if pal::proc_poll(job) == 1 { set output = pal::proc_take(job) }
+
+// Start `cmd` with `args` in the background. Returns a job handle, or 0 when
+// the process could not be started.
+pub fn proc_start: (cmd: &str, args: ptr) :i64 { return rt_proc_start_argv2(cmd args "" 1) }
+
+// Start `cmd` with `args` in the background, running in `cwd`. An empty `cwd`
+// keeps the current one.
+pub fn proc_start_in: (cmd: &str, args: ptr, cwd: &str) :i64 { return rt_proc_start_argv2(cmd args cwd 1) }
+
+// 1 when the job has finished and its output is ready, 0 while it is still
+// running, -1 when the handle is unknown.
+pub fn proc_poll: (id: i64) :i64 { return rt_proc_poll(id) }
+
+// Collect the output of a finished job and release it. The exit status of the
+// child is left for `proc_last_exit`.
+pub fn proc_take: (id: i64) :str { return rt_proc_take(id) }
+
+// Stop a running job and release it. The child is terminated.
+pub fn proc_cancel: (id: i64) { rt_proc_cancel(id) }
+
+// ── Files ───────────────────────────────────────────────────────────────────
+// Absolute paths are checked against the sandbox root (the working directory
+// by default) and against the tool home, which a program can widen once with
+// `sandbox_set_tool_home`.
+
+extern fn rt_fs_read_bytes: (path: &str) :str lib "pal"
+extern fn pal_fs_exists: (path: &str) :bool lib "pal"
+extern fn pal_fs_is_file: (path: &str) :bool lib "pal"
+
+// Read a whole file. Returns an empty string when it cannot be read.
+pub fn fs_read_file: (path: &str) :str { return rt_fs_read_bytes(path) }
+
+// True when something exists at `path`.
+pub fn fs_exists: (path: &str) :bool { return pal_fs_exists(path) }
+
+// True when `path` is a regular file.
+pub fn fs_is_file: (path: &str) :bool { return pal_fs_is_file(path) }
+
+// ── Directories ─────────────────────────────────────────────────────────────
+// The PAL keeps its resources behind typed handles; these adapters are the
+// narrow boundary that exposes them to a language whose extern ABI speaks
+// plain integers. A root is the anchor for every path below it, so opening
+// one is the same decision as trusting that subtree.
+
+extern fn rt_pal_root_open: (path: &str) :i64 lib "pal"
+extern fn rt_pal_root_close: (root: i64) lib "pal"
+extern fn rt_pal_dir_open: (root: i64, path: &str) :i64 lib "pal"
+extern fn rt_pal_dir_next_name: (dir: i64, out: &mut str, cap: i64) :i64 lib "pal"
+extern fn rt_pal_dir_close: (dir: i64) lib "pal"
+
+// Open `path` as a root. Returns a handle, or 0 when it cannot be opened.
+pub fn dir_root_open: (path: &str) :i64 { return rt_pal_root_open(path) }
+
+// Close a root handle.
+pub fn dir_root_close: (root: i64) { rt_pal_root_close(root) }
+
+// Open the directory `path` relative to `root`. Returns a handle, or 0.
+pub fn dir_open: (root: i64, path: &str) :i64 { return rt_pal_dir_open(root path) }
+
+// Write the name of the next entry into `out` and return its length, or 0 when
+// the directory is exhausted. The name is NUL terminated.
+pub fn dir_next_name: (dir: i64, out: &mut str, cap: i64) :i64 { return rt_pal_dir_next_name(dir out cap) }
+
+// Close a directory handle.
+pub fn dir_close: (dir: i64) { rt_pal_dir_close(dir) }
+
+// ── Environment ─────────────────────────────────────────────────────────────
+// The returned strings are borrowed from the process environment.
+//
+// The bridge is `rt_env_get`, not `pal_env_get`: the PAL symbol is also
+// declared by other packages (Kioto declares it as `&str`), and Mire keeps one
+// type per symbol name — two declarations of the same name with different
+// types make one of the two packages miscompile.
+
+extern fn rt_env_get: (name: &str) :ptr lib "pal"
+extern fn rt_env_cwd: () :ptr lib "pal"
+
+// Value of an environment variable, or an empty string when it is not set.
+pub fn env_get: (name: &str) :str {
+    set value = rt_env_get(name)
+    if value == 0 { return "" }
+    return rt_managed_from_cstr(value)
+}
+
+// The current working directory.
+pub fn env_cwd: () :str {
+    set value = rt_env_cwd()
+    if value == 0 { return "" }
+    return rt_managed_from_cstr(value)
+}
+
+// ── Sandbox ─────────────────────────────────────────────────────────────────
+// The sandbox denies paths outside the project root. A tool that legitimately
+// needs a second subtree — a package registry, a standard library kept next to
+// the project — authorises it once instead of opening the unsafe scope.
+
+extern fn pal_sbx_set_tool_home: (path: &str) lib "pal"
+extern fn pal_sbx_set_unsafe: (depth: i64) :bool lib "pal"
+
+// Authorise `path` as a second readable subtree, next to the project root.
+pub fn sandbox_set_tool_home: (path: &str) { pal_sbx_set_tool_home(path) }
+
+// Open the unsafe scope: every absolute path becomes readable, not only the
+// ones under the project root. A language server needs this — the standard
+// library it offers completions for usually lives outside the workspace — and
+// it asks for it once, at startup, instead of widening the scope per path.
+// The scope stays open until the program ends.
+pub fn sandbox_set_unsafe: (depth: i64) :bool { return pal_sbx_set_unsafe(depth) }
+
 // ── Time ────────────────────────────────────────────────────────────────────
 
 extern fn pal_time_monotonic_ns: () :i64 lib "pal"
@@ -134,7 +285,7 @@ pub fn memory_release: (region: ptr, size: i64) :bool { return pal_memory_releas
 
 extern fn pal_mem_process_bytes: () :i64 lib "pal"
 extern fn pal_cpu_count: () :i64 lib "pal"
-extern fn pal_random_fill: (buf: ptr, length: i64) :bool lib "pal"
+extern fn pal_random_fill: (buf: &mut str, length: i64) :bool lib "pal"
 
 // Process RSS in bytes.
 pub fn mem_process_rss: () :i64 { return pal_mem_process_bytes() }
@@ -143,7 +294,7 @@ pub fn mem_process_rss: () :i64 { return pal_mem_process_bytes() }
 pub fn cpu_count: () :i64 { return pal_cpu_count() }
 
 // Fill a buffer with random bytes. Returns true on success.
-pub fn random_fill: (buf: ptr, length: i64) :bool { return pal_random_fill(buf, length) }
+pub fn random_fill: (buf: &mut str, length: i64) :bool { return pal_random_fill(buf, length) }
 
 // ── Panic / Assert ──────────────────────────────────────────────────────────
 // The abort hook shared with bounds and division checks.

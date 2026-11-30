@@ -2,6 +2,53 @@
 
 All notable changes to the mire standard library.
 
+## [2.1.3-beta] - 2026-11-30
+
+### Fixed
+
+- **PAL bindings share one prototype with Kioto.** `pal::dir_next_name` and
+  `pal::random_fill` now take `&mut str` instead of a raw `ptr`. Mire keeps one
+  type per symbol name, so when both packages declared the same C function the
+  later declaration silently replaced the other and one side was type-checked
+  against a prototype it never wrote. The compiler now reports that conflict
+  (`E0005`) instead of letting it corrupt the signature table.
+- **`pal::env_get` / `pal::env_cwd` use their own bridge.** They call
+  `rt_env_get` / `rt_env_cwd` rather than declaring `pal_env_get` /
+  `pal_env_cwd`, whose names Kioto already owns with a different type. The
+  behaviour is unchanged: the value is copied out of the process environment,
+  and an unset variable reads as an empty string.
+
+## [2.1.2-beta] - 2026-11-30
+
+### Added
+
+- **Process bindings.** `pal::proc_start` / `pal::proc_start_in` start a child
+  in the background and return a job handle; `pal::proc_poll` reports whether
+  the job is still running, `pal::proc_take` collects its output and
+  `pal::proc_cancel` stops it. `pal::proc_capture` and `pal::proc_capture_in`
+  run a child to completion and return its output.
+- **File and directory bindings.** `pal::fs_read_file`, `pal::fs_exists` and
+  `pal::fs_is_file` answer questions about the filesystem;
+  `pal::dir_root_open`, `pal::dir_open`, `pal::dir_next_name` and
+  `pal::dir_close` walk a directory.
+- **Environment bindings.** `pal::env_get` reads a variable and `pal::env_cwd`
+  returns the working directory.
+- **Sandbox bindings.** `pal::sandbox_set_tool_home` and
+  `pal::sandbox_set_unsafe` widen what a program may reach.
+- **`in::wait`.** Waits for input with a timeout, so a program can block for a
+  request instead of spinning on a busy read.
+
+## [2.1.1-beta] - 2026-11-29
+
+### Fixed
+
+- **`vec::slice` miscompiled.** The slice locals were named `first` / `last`,
+  which are also exported functions of the same module, and a reassignment
+  through such a name bound a fresh local instead of assigning the declared one.
+  Slicing a vector crashed at runtime and returned wrong values; the locals are
+  now named `lo` / `hi`, the emitted arithmetic is unchanged and the behaviour
+  matches the C runtime again.
+
 ## [2.1.0-beta] - 2026-11-12
 
 ### Added
