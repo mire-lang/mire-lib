@@ -39,6 +39,12 @@ All notable changes to the mire standard library.
 
 ### Fixed
 
+- **`vec::unique` returns the distinct elements again.** The runtime extern it
+  called was declared without a return type, so the function produced an empty
+  vector and indexing it crashed. `unique` now scans in Mire and keeps the
+  first-occurrence order, matching `rt_lists_unique`. `vec::remove`,
+  `vec::slice` and `vec::clone` moved to Mire alongside it; they keep the
+  `[length][data]` layout, allocate once and copy with `rt_memcpy_fast`.
 - **The process bindings take their arguments as a vector.** `pal::proc_capture`,
   `pal::proc_capture_in`, `pal::proc_start` and `pal::proc_start_in` in
   `mire::aux::pal` took a bare pointer where the runtime builds the child's
