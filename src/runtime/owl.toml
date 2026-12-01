@@ -1,0 +1,11 @@
+[project]
+name = "runtime"
+entry = "mod.mire"
+
+# The runtime, in Mire. One file per service, the way the PAL package is
+# organized: a category is a namespace, not a directory with more
+# namespaces inside it.
+[exports]
+mod = "mod.mire"
+math = "math.mire"
+list = "list.mire"

@@ -1,0 +1,22 @@
+// The runtime, in Mire.
+//
+// This is where the services the language runtime used to provide from C
+// are moving to. One file per service, and the namespace is flat: a service
+// is a namespace, not a directory with more namespaces inside it.
+//
+//   load mire::runtime::math    the numeric services
+//   load mire::runtime::list    the reductions over a list of numbers
+//
+// The C runtime is still there and still linked; what is in here is the
+// part of it that has been rewritten in the language, and the two are
+// expected to meet in the middle. A symbol the runtime defines is named
+// `rt_*`, a platform call is named `pal_*`, and the two families stay
+// available under the same names whichever side of the line they are on.
+//
+// The older binding surface lives in `mire::aux::pal`. It stays available
+// for compatibility while this package grows into the canonical location.
+
+module runtime
+
+load mire::runtime::math
+load mire::runtime::list

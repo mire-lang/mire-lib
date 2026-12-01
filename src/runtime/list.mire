@@ -1,0 +1,133 @@
+// The reductions over a list of integers.
+//
+// The numbers are read and never changed: a median needs them in order, and
+// the order is made on a copy.
+//
+//   load mire::runtime::list
+//
+//   runtime::list::total(values)
+//   runtime::list::mean(values)
+//
+// The names are not `sum`, `min` and `max`: those three are compiler
+// builtins, and a bare call to one of them is rewritten before it reaches
+// this module.
+//
+// This module lives apart from `runtime::math` because it needs the vector
+// type, and the vector type allocates. A module that only wants the square
+// root should not have to carry an allocator with it.
+
+module list
+
+load mire::alloc::vec
+load mire::runtime::math
+
+// The sum of the numbers.
+pub fn total: (values :&vec[i64]) :i64 {
+    set sum = 0 :i64 mut
+    set index = 0 :i64 mut
+    set count = vec::len(values)
+    while index < count {
+        set sum = sum + vec::get::i64(values, index)
+        set index = index + 1
+    }
+    return sum
+}
+
+// The product of the numbers. The product of nothing is one.
+pub fn product: (values :&vec[i64]) :i64 {
+    set product = 1 :i64 mut
+    set index = 0 :i64 mut
+    set count = vec::len(values)
+    while index < count {
+        set product = product * vec::get::i64(values, index)
+        set index = index + 1
+    }
+    return product
+}
+
+// The smallest of the numbers, or zero when there are none.
+pub fn minimum: (values :&vec[i64]) :i64 {
+    set count = vec::len(values)
+    if count == 0 {
+        return 0
+    }
+    set smallest = vec::get::i64(values, 0) :i64 mut
+    set index = 1 :i64 mut
+    while index < count {
+        set value = vec::get::i64(values, index)
+        if value < smallest {
+            set smallest = value
+        }
+        set index = index + 1
+    }
+    return smallest
+}
+
+// The largest of the numbers, or zero when there are none.
+pub fn maximum: (values :&vec[i64]) :i64 {
+    set count = vec::len(values)
+    if count == 0 {
+        return 0
+    }
+    set largest = vec::get::i64(values, 0) :i64 mut
+    set index = 1 :i64 mut
+    while index < count {
+        set value = vec::get::i64(values, index)
+        if value > largest {
+            set largest = value
+        }
+        set index = index + 1
+    }
+    return largest
+}
+
+// The arithmetic mean of the numbers. A list of no numbers has no mean,
+// so it reports zero.
+pub fn mean: (values :&vec[i64]) :f64 {
+    set count = vec::len(values)
+    if count == 0 {
+        return 0.0
+    }
+    return (total(values) :f64) / (count :f64)
+}
+
+// The median of the numbers: the middle one when the count is odd, and
+// the average of the two middle ones when it is even.
+pub fn median: (values :&vec[i64]) :f64 {
+    set count = vec::len(values)
+    if count == 0 {
+        return 0.0
+    }
+    set ordered = vec::clone(values)
+    vec::sort(ordered)
+    if (count & 1) == 1 {
+        return (vec::get::i64(ordered, count / 2) :f64)
+    }
+    set lower = (vec::get::i64(ordered, (count / 2) - 1) :f64)
+    set upper = (vec::get::i64(ordered, count / 2) :f64)
+    return (lower + upper) / 2.0
+}
+
+// The variance of the numbers: the average of the squares of their
+// distances from the mean.
+pub fn variance: (values :&vec[i64]) :f64 {
+    set count = vec::len(values)
+    if count == 0 {
+        return 0.0
+    }
+    set average = mean(values)
+    set total_squares = 0.0 :f64 mut
+    set index = 0 :i64 mut
+    while index < count {
+        set difference = (vec::get::i64(values, index) :f64) - average
+        set total_squares = total_squares + difference * difference
+        set index = index + 1
+    }
+    return total_squares / (count :f64)
+}
+
+// The standard deviation of the numbers: the square root of their
+// variance.
+pub fn stddev: (values :&vec[i64]) :f64 {
+    return math::sqrt(variance(values))
+}

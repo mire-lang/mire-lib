@@ -1,0 +1,310 @@
+// The numeric services of the runtime, in Mire.
+//
+//   mire test tests/math_test.mire --lib-dir "$PWD/.."
+//
+// The square root is exact to the last bit, so the cases below compare it
+// against values a double holds exactly. The transcendental functions carry
+// a unit in the last place or two, so their cases are written as a
+// closeness rather than an equality.
+
+load mire::runtime::math
+load mire::runtime::list
+load mire::vec
+
+// ── Magnitude ──────────────────────────────────────────────────────────────
+
+@[test]
+pub fn the_magnitude_of_a_number_is_itself: () :bool {
+    return math::fabs(2.5) == 2.5
+}
+
+@[test]
+pub fn the_magnitude_of_a_negative_number_is_positive: () :bool {
+    return math::fabs(-2.5) == 2.5
+}
+
+@[test]
+pub fn the_magnitude_of_a_negative_zero_is_a_positive_zero: () :bool {
+    // A comparison would say -0.0 is not less than 0.0, so the sign bit is
+    // cleared instead of the value being compared.
+    set magnitude = math::fabs(0.0 - 0.0)
+    return magnitude == 0.0 && (1.0 / magnitude) > 0.0
+}
+
+@[test]
+pub fn the_magnitude_of_a_number_that_is_not_a_number_is_not_a_number: () :bool {
+    return math::is_nan(math::fabs(0.0 / 0.0))
+}
+
+// ── Square root ────────────────────────────────────────────────────────────
+
+@[test]
+pub fn the_root_of_a_square_is_the_number: () :bool {
+    return math::sqrt(4.0) == 2.0 && math::sqrt(0.0) == 0.0
+}
+
+@[test]
+pub fn the_root_of_two_is_close_to_the_number: () :bool {
+    set root = math::sqrt(2.0)
+    return root * root - 2.0 < 1.0e-15 && root * root - 2.0 > 0.0 - 1.0e-15
+}
+
+@[test]
+pub fn the_root_of_a_negative_number_is_not_a_number: () :bool {
+    return math::is_nan(math::sqrt(-1.0))
+}
+
+@[test]
+pub fn the_root_of_an_infinity_is_an_infinity: () :bool {
+    return math::is_inf(math::sqrt(1.0 / 0.0))
+}
+
+@[test]
+pub fn the_root_of_a_very_small_number_is_not_zero: () :bool {
+    // The smallest subnormal double is 2^-1074, and its root is 2^-537.
+    set smallest = bits::f64(1)
+    set root = math::sqrt(smallest)
+    return root > 0.0 && root < 1.0e-160
+}
+
+// ── Powers ──────────────────────────────────────────────────────────────────
+
+@[test]
+pub fn a_number_to_the_power_of_zero_is_one: () :bool {
+    return math::pow(2.0, 0.0) == 1.0 && math::pow(0.0, 0.0) == 1.0
+}
+
+@[test]
+pub fn a_number_to_the_power_of_one_is_itself: () :bool {
+    return math::pow(2.5, 1.0) == 2.5
+}
+
+@[test]
+pub fn a_number_to_a_whole_power_is_close_to_the_number: () :bool {
+    set value = math::pow(2.0, 10.0)
+    return value - 1024.0 < 1.0e-12 && value - 1024.0 > 0.0 - 1.0e-12
+}
+
+@[test]
+pub fn a_number_to_a_fractional_power_is_close_to_the_number: () :bool {
+    set value = math::pow(2.0, 0.5)
+    return value - 1.4142135623730951 < 1.0e-15 && value - 1.4142135623730951 > 0.0 - 1.0e-15
+}
+
+@[test]
+pub fn a_negative_number_to_an_odd_power_is_negative: () :bool {
+    return math::pow(-2.0, 3.0) == -8.0
+}
+
+@[test]
+pub fn a_negative_number_to_a_fractional_power_is_not_a_number: () :bool {
+    return math::is_nan(math::pow(-2.0, 0.5))
+}
+
+@[test]
+pub fn a_number_to_a_negative_power_is_its_reciprocal: () :bool {
+    set value = math::pow(2.0, -3.0)
+    return value - 0.125 < 1.0e-15 && value - 0.125 > 0.0 - 1.0e-15
+}
+
+@[test]
+pub fn a_power_that_does_not_fit_is_an_infinity: () :bool {
+    return math::is_inf(math::pow(2.0, 1024.0))
+}
+
+@[test]
+pub fn a_power_that_just_fits_is_a_number: () :bool {
+    return !math::is_inf(math::pow(2.0, 1023.0))
+}
+
+// ── Logarithms and exponentials ────────────────────────────────────────────
+
+@[test]
+pub fn the_logarithm_of_one_is_zero: () :bool {
+    return math::ln(1.0) == 0.0
+}
+
+@[test]
+pub fn the_logarithm_of_two_is_close_to_the_number: () :bool {
+    set value = math::ln(2.0)
+    return value - 0.6931471805599453 < 1.0e-15 && value - 0.6931471805599453 > 0.0 - 1.0e-15
+}
+
+@[test]
+pub fn the_logarithm_of_a_negative_number_is_not_a_number: () :bool {
+    return math::is_nan(math::ln(-1.0))
+}
+
+@[test]
+pub fn the_logarithm_of_zero_is_an_infinity: () :bool {
+    return math::is_inf(math::ln(0.0))
+}
+
+@[test]
+pub fn the_logarithm_of_ten_in_base_ten_is_one: () :bool {
+    set value = math::log10(10.0)
+    return value - 1.0 < 1.0e-15 && value - 1.0 > 0.0 - 1.0e-15
+}
+
+@[test]
+pub fn the_exponential_of_zero_is_one: () :bool {
+    return math::exp(0.0) == 1.0
+}
+
+@[test]
+pub fn the_exponential_of_one_is_close_to_the_number: () :bool {
+    set value = math::exp(1.0)
+    return value - 2.718281828459045 < 1.0e-14 && value - 2.718281828459045 > 0.0 - 1.0e-14
+}
+
+@[test]
+pub fn the_exponential_of_a_large_number_is_an_infinity: () :bool {
+    return math::is_inf(math::exp(1000.0))
+}
+
+// ── Predicates ─────────────────────────────────────────────────────────────
+
+@[test]
+pub fn a_number_that_is_not_a_number_is_recognized: () :bool {
+    return math::is_nan(0.0 / 0.0) && !math::is_nan(1.0)
+}
+
+@[test]
+pub fn an_infinity_is_recognized: () :bool {
+    return math::is_inf(1.0 / 0.0) && math::is_inf(0.0 - 1.0 / 0.0)
+}
+
+@[test]
+pub fn a_finite_number_is_finite: () :bool {
+    return math::is_finite(1.0) && !math::is_finite(1.0 / 0.0) && !math::is_finite(0.0 / 0.0)
+}
+
+// ── Rounding ───────────────────────────────────────────────────────────────
+
+@[test]
+pub fn truncation_goes_toward_zero: () :bool {
+    return math::trunc::f64(2.7) == 2.0 && math::trunc::f64(-2.7) == -2.0
+}
+
+@[test]
+pub fn the_floor_goes_down: () :bool {
+    return math::floor::f64(2.7) == 2.0 && math::floor::f64(-2.7) == -3.0
+}
+
+@[test]
+pub fn the_ceiling_goes_up: () :bool {
+    return math::ceil::f64(2.7) == 3.0 && math::ceil::f64(-2.7) == -2.0
+}
+
+@[test]
+pub fn rounding_breaks_a_tie_away_from_zero: () :bool {
+    return math::round::f64(2.5) == 3.0 && math::round::f64(-2.5) == -3.0
+}
+
+@[test]
+pub fn rounding_to_an_integer_gives_an_integer: () :bool {
+    return math::trunc::i64(2.7) == 2 && math::floor::i64(-2.7) == -3
+}
+
+@[test]
+pub fn rounding_a_number_too_large_to_hold_gives_zero: () :bool {
+    return math::round::i64(1.0e300) == 0 && math::floor::i64(0.0 - 1.0e300) == 0
+}
+
+// ── Whole numbers ──────────────────────────────────────────────────────────
+
+@[test]
+pub fn the_greatest_common_divisor_is_never_negative: () :bool {
+    return math::gcd(12, 18) == 6 && math::gcd(-12, 18) == 6 && math::gcd(0, 5) == 5
+}
+
+@[test]
+pub fn the_least_common_multiple_of_a_zero_is_zero: () :bool {
+    return math::lcm(4, 6) == 12 && math::lcm(0, 6) == 0
+}
+
+@[test]
+pub fn the_factorial_of_a_small_number_is_the_number: () :bool {
+    return math::factorial(0) == 1 && math::factorial(1) == 1 && math::factorial(5) == 120
+}
+
+@[test]
+pub fn the_factorial_of_a_negative_number_is_zero: () :bool {
+    return math::factorial(-1) == 0
+}
+
+@[test]
+pub fn the_number_of_choices_is_counted: () :bool {
+    return math::comb(10, 3) == 120 && math::comb(10, 11) == 0 && math::comb(10, 0) == 1
+}
+
+@[test]
+pub fn the_number_of_arrangements_is_counted: () :bool {
+    return math::perm(10, 3) == 720 && math::perm(10, 11) == 0
+}
+
+@[test]
+pub fn the_integer_root_is_the_largest_that_fits: () :bool {
+    return math::isqrt(16) == 4 && math::isqrt(17) == 4 && math::isqrt(0) == 0
+}
+
+// ── Lists ──────────────────────────────────────────────────────────────────
+
+fn numbers: () :vec[i64] {
+    set values = vec::with::capacity::i64(8) :vec[i64] mut
+    set values = vec::push::i64(values, 3)
+    set values = vec::push::i64(values, 1)
+    set values = vec::push::i64(values, 4)
+    set values = vec::push::i64(values, 1)
+    set values = vec::push::i64(values, 5)
+    return values
+}
+
+@[test]
+pub fn the_sum_of_the_numbers_is_their_total: () :bool {
+    set values = numbers()
+    return list::total(values) == 14
+}
+
+@[test]
+pub fn the_product_of_the_numbers_is_their_product: () :bool {
+    set values = numbers()
+    return list::product(values) == 60
+}
+
+@[test]
+pub fn the_smallest_and_the_largest_are_found: () :bool {
+    set values = numbers()
+    return list::minimum(values) == 1 && list::maximum(values) == 5
+}
+
+@[test]
+pub fn the_mean_of_the_numbers_is_their_average: () :bool {
+    set values = numbers()
+    set average = list::mean(values)
+    return average - 2.8 < 1.0e-15 && average - 2.8 > 0.0 - 1.0e-15
+}
+
+@[test]
+pub fn the_median_of_the_numbers_is_the_middle_one: () :bool {
+    set values = numbers()
+    set middle = list::median(values)
+    return middle - 3.0 < 1.0e-15 && middle - 3.0 > 0.0 - 1.0e-15
+}
+
+@[test]
+pub fn the_variance_and_the_deviation_are_measured: () :bool {
+    set values = numbers()
+    set variance = list::variance(values)
+    set deviation = list::stddev(values)
+    return variance - 2.56 < 1.0e-14 && variance - 2.56 > 0.0 - 1.0e-14 &&
+        deviation - 1.6 < 1.0e-14 && deviation - 1.6 > 0.0 - 1.0e-14
+}
+
+@[test]
+pub fn a_list_of_no_numbers_has_nothing_to_reduce: () :bool {
+    set empty = vec::with::capacity::i64(4) :vec[i64] mut
+    return list::total(empty) == 0 && list::product(empty) == 1 &&
+        list::minimum(empty) == 0 && list::maximum(empty) == 0 &&
+        list::mean(empty) == 0.0 && list::median(empty) == 0.0
+}

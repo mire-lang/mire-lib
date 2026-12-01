@@ -1,0 +1,684 @@
+// The numeric services of the runtime, in Mire.
+//
+// These functions used to be a C file with one wrapper per function, each
+// forwarding to the C library's libm, and a link that needed -lm to
+// resolve it. The arithmetic below is the same arithmetic, written in the
+// language, with nothing but IEEE-754 operations and the bit patterns of
+// the numbers themselves.
+//
+//   load mire::runtime::math
+//
+//   runtime::math::sqrt(2.0)
+//   runtime::math::pow(2.0, 10.0)
+//
+// Two things are worth knowing before reading the rest.
+//
+// The first is that a double carries its own exponent. Reading the exponent
+// and the mantissa out of the bit pattern is exact, it costs a handful of
+// instructions, and it is the only way to scale a number by a power of two
+// without a loop over the exponent. Every scaling step in this module is
+// built that way: 2^k is the bit pattern (k + 1023) << 52.
+//
+// The second is that no constant is declared here. A constant is not
+// readable through a dotted path, and a module that is reached by a
+// reachable-import selection can lose its constants entirely, so every
+// value that has a name is a function with no arguments instead.
+//
+// The square root is the one function here that is exact. Newton-Raphson
+// lands within one unit in the last place of the root, and the residual
+// says which neighbour of the estimate is the root itself. The other
+// transcendental functions carry a few units in the last place, which is
+// what a series expansion is worth.
+
+module math
+
+// ── Constants ──────────────────────────────────────────────────────────────
+
+pub fn pi: () :f64 { return 3.141592653589793 }
+pub fn e: () :f64 { return 2.718281828459045 }
+pub fn tau: () :f64 { return 6.283185307179586 }
+pub fn epsilon: () :f64 { return 2.220446049250313e-16 }
+pub fn ln2: () :f64 { return 0.6931471805599453 }
+pub fn ln10: () :f64 { return 2.302585092994046 }
+
+// ── Predicates ─────────────────────────────────────────────────────────────
+
+// True when x is not a number. A number that is not equal to itself is the
+// only kind that is not.
+pub fn is_nan: (x :f64) :bool { return x != x }
+
+// True when x is an infinity, in either direction.
+pub fn is_inf: (x :f64) :bool {
+    return x == 1.0 / 0.0 || x == 0.0 - 1.0 / 0.0
+}
+
+// True when x is a number: finite, and not a NaN.
+pub fn is_finite: (x :f64) :bool { return !(is_nan(x) || is_inf(x)) }
+
+// ── Magnitude ──────────────────────────────────────────────────────────────
+
+// The error of the rounded product of a and b.
+//
+// A product of two doubles carries 106 bits and a double carries 53, so
+// the rounded product is missing something. Dekker's split recovers it
+// without a fused multiply-add: each operand is cut into a head and a
+// tail, and the four products of the pieces are exact.
+fn two_product_error: (a :f64, b :f64) :f64 {
+    set split = 134217729.0
+    set scaled_a = a * split
+    set head_a = scaled_a - (scaled_a - a)
+    set tail_a = a - head_a
+    set scaled_b = b * split
+    set head_b = scaled_b - (scaled_b - b)
+    set tail_b = b - head_b
+    set product = a * b
+    return ((head_a * head_b - product) + head_a * tail_b + tail_a * head_b) + tail_a * tail_b
+}
+
+// The magnitude of x.
+//
+// The sign bit is cleared rather than the value compared against zero:
+// -0.0 is not less than 0.0, so a comparison would hand it back
+// unchanged, and the magnitude of -0.0 is +0.0. Clearing the bit also
+// keeps a NaN a NaN, payload and all.
+pub fn fabs: (x :f64) :f64 {
+    return bits::f64(bits::i64(x) & 0x7FFFFFFFFFFFFFFF)
+}
+
+// ── Square root ────────────────────────────────────────────────────────────
+
+// The square root of x.
+//
+// Newton-Raphson on the mantissa: y <- (y + m/y) / 2 doubles the number of
+// correct digits on every step, so the estimate is at the root's doorstep
+// after a handful of them. Which side of the root it landed on is decided
+// by the residual, and the residual has to be exact for that decision to
+// mean anything.
+pub fn sqrt: (x :f64) :f64 {
+    if x != x {
+        // A NaN in, a NaN out.
+        return x
+    }
+    if x < 0.0 {
+        // The square root of a negative number is not a number.
+        return 0.0 / 0.0
+    }
+    if x == 0.0 {
+        return x
+    }
+    if x == 1.0 / 0.0 {
+        return x
+    }
+    // The exponent and the mantissa come out of the bit pattern. A
+    // subnormal has no implicit leading one, so it is scaled up first and
+    // the scale is divided out at the end; both scalings are exact.
+    set raw = bits::i64(x) :i64 mut
+    set exponent = ((raw >> 52) & 0x7FF) - 1023 :i64 mut
+    set scale = 1.0 :f64 mut
+    if exponent == -1023 {
+        set x = x * 18014398509481984.0
+        set raw = bits::i64(x)
+        set exponent = ((raw >> 52) & 0x7FF) - 1023
+        set scale = 7.450580596923828125e-09
+    }
+    set mantissa = bits::f64((raw & 0x00FFFFFFFFFFFFF) | 0x3FF0000000000000) :f64 mut
+    if (exponent & 1) != 0 {
+        // An odd exponent is carried into the mantissa, so that what is
+        // left of it is even and the root is a whole power of two times
+        // the root of the mantissa.
+        set mantissa = mantissa * 2.0
+        set exponent = exponent - 1
+    }
+    set estimate = 1.0 :f64 mut
+    set step = 0 :i64 mut
+    while step < 20 {
+        set candidate = 0.5 * (estimate + mantissa / estimate)
+        if candidate == estimate {
+            // The estimate has reached its fixed point.
+            break
+        }
+        set estimate = candidate
+        set step = step + 1
+    }
+    // The residual decides which neighbour of the estimate is the root, and
+    // it has to be exact: a rounded product would decide it by a coin
+    // flip. Dekker's split gives the product in two pieces without a fused
+    // multiply-add.
+    set product = estimate * estimate
+    set residual = (product - mantissa) + two_product_error(estimate, estimate)
+    // The root sits a correction away from the estimate, and the estimate
+    // is the right answer when that correction is shorter than half a step.
+    // Anything longer means the root is nearer to the neighbour.
+    set correction = residual / (2.0 * estimate)
+    set half_step = estimate * 1.1102230246251565e-16
+    if correction > half_step {
+        // The estimate is too large, so the root is the neighbour below it.
+        set estimate = bits::f64(bits::i64(estimate) - 1)
+    } else {
+        if correction < 0.0 - half_step {
+            // The estimate is too small, so the root is the neighbour above.
+            set estimate = bits::f64(bits::i64(estimate) + 1)
+        }
+    }
+    // 2^(exponent/2), built from its bit pattern so that the scaling is
+    // exact and does not need a loop over the exponent.
+    set factor = bits::f64(((exponent / 2) + 1023) << 52)
+    return estimate * factor * scale
+}
+
+// ── Powers ─────────────────────────────────────────────────────────────────
+
+// base raised to the exponent.
+//
+// The exponent is split in two: the whole part is a power by repeated
+// squaring, and the fraction is a power through the logarithm and the
+// exponential. Splitting it keeps the error of the fractional part small,
+// because the fraction is worth less than one and the logarithm of the
+// base is not multiplied by a large number.
+pub fn pow: (base :f64, exponent :f64) :f64 {
+    if exponent != exponent {
+        return exponent
+    }
+    if base != base {
+        return base
+    }
+    if exponent == 0.0 {
+        return 1.0
+    }
+    if base == 1.0 {
+        return 1.0
+    }
+    if base == 0.0 {
+        if exponent > 0.0 {
+            return 0.0
+        }
+        return 1.0 / 0.0
+    }
+    if base < 0.0 {
+        // A negative base only has a real power when the exponent is a
+        // whole number, and a whole number a double can name is smaller
+        // than 2^63.
+        if exponent >= 9223372036854775808.0 || exponent < 0.0 - 9223372036854775808.0 {
+            return 0.0 / 0.0
+        }
+        set whole = exponent :i64
+        set as_float = whole :f64
+        if as_float != exponent {
+            return 0.0 / 0.0
+        }
+        set magnitude = pow_positive(0.0 - base, exponent)
+        if (whole & 1) != 0 {
+            return 0.0 - magnitude
+        }
+        return magnitude
+    }
+    return pow_positive(base, exponent)
+}
+
+// A positive base raised to the exponent.
+fn pow_positive: (base :f64, exponent :f64) :f64 {
+    set whole = 0 :i64 mut
+    set fraction = exponent :f64 mut
+    if exponent >= 0.0 - 9007199254740992.0 && exponent <= 9007199254740992.0 {
+        set whole = exponent :i64
+        set as_float = whole :f64
+        if as_float == exponent {
+            // A whole exponent: repeated squaring, and nothing else.
+            if whole < 0 {
+                set magnitude = pow_whole(base, 0 - whole)
+                if magnitude == 1.0 / 0.0 {
+                    return pow_whole(1.0 / base, 0 - whole)
+                }
+                return 1.0 / magnitude
+            }
+            return pow_whole(base, whole)
+        }
+        // The fraction of the exponent, with its sign.
+        set fraction = exponent - as_float
+    }
+    set whole_part = 1.0 :f64 mut
+    if whole != 0 {
+        if whole < 0 {
+            set magnitude = pow_whole(base, 0 - whole)
+            if magnitude == 1.0 / 0.0 {
+                // The power is out of range, but its reciprocal may not be:
+                // the answer is a small number, and it is computed from the
+                // reciprocal of the base.
+                set whole_part = pow_whole(1.0 / base, 0 - whole)
+            } else {
+                set whole_part = 1.0 / magnitude
+            }
+        } else {
+            set whole_part = pow_whole(base, whole)
+        }
+    }
+    if fraction == 0.0 {
+        return whole_part
+    }
+    set fraction_part = exp(fraction * ln(base))
+    return whole_part * fraction_part
+}
+
+// A positive base raised to a whole exponent, by repeated squaring.
+//
+// The squaring is done on a pair of numbers: the value itself, and the
+// error that did not fit in it. A double carries 53 bits and a product of
+// two doubles carries 106, so the part that does not fit is kept and
+// carried into the next square. The answer is therefore the rounded one,
+// and not the answer of a chain of roundings - which is the difference
+// between one unit in the last place and six hundred of them.
+fn pow_whole: (base :f64, exponent :i64) :f64 {
+    set value_hi = base :f64 mut
+    set value_lo = 0.0 :f64 mut
+    set result_hi = 1.0 :f64 mut
+    set result_lo = 0.0 :f64 mut
+    set rest = exponent :i64 mut
+    while rest > 0 {
+        if (rest & 1) == 1 {
+            // The result is multiplied by the value, error and all.
+            set product = result_hi * value_hi
+            if product != product || product == 1.0 / 0.0 || product == 0.0 - 1.0 / 0.0 {
+                // The product is out of range: the answer is out of range too.
+                return product
+            }
+            set error = two_product_error(result_hi, value_hi) :f64 mut
+            set cross = (result_hi * value_lo) + (result_lo * value_hi)
+            set error = error + cross
+            set sum = product + error
+            // What did not fit in the sum: the sum is the product and the
+            // error together, rounded, and this is what was left over.
+            set rounding = error - (sum - product)
+            set result_hi = sum :f64 mut
+            set result_lo = rounding :f64 mut
+        }
+        // The value is squared, error and all. The last square of the loop
+        // is not needed, and squaring once too many would overflow for an
+        // exponent that the answer can still hold.
+        set rest = rest / 2
+        if rest > 0 {
+            set product = value_hi * value_hi
+            if product != product || product == 1.0 / 0.0 || product == 0.0 - 1.0 / 0.0 {
+                return product
+            }
+            set error = two_product_error(value_hi, value_hi) :f64 mut
+            set cross = 2.0 * value_hi * value_lo
+            set error = error + cross
+            set sum = product + error
+            set rounding = error - (sum - product)
+            set value_hi = sum :f64 mut
+            set value_lo = rounding :f64 mut
+        }
+    }
+    return result_hi + result_lo
+}
+
+// ── Exponential and logarithm ──────────────────────────────────────────────
+
+// The exponential of x.
+//
+// exp(x) is 2^k times exp(r), with k the nearest whole number to x/ln2 and
+// r the rest. The series then only has to cover a small argument, where it
+// converges quickly, and the power of two is exact.
+pub fn exp: (x :f64) :f64 {
+    if x != x {
+        return x
+    }
+    if x > 709.8 {
+        return 1.0 / 0.0
+    }
+    if x < 0.0 - 745.2 {
+        return 0.0
+    }
+    set k = (x / 0.6931471805599453) :i64 mut
+    set r = ln2_remainder(x, k) :f64 mut
+    if r > 0.34657359027997264 {
+        set k = k + 1
+        set r = ln2_remainder(x, k)
+    } else {
+        if r < 0.0 - 0.34657359027997264 {
+            set k = k - 1
+            set r = ln2_remainder(x, k)
+        }
+    }
+    if k > 1023 {
+        // 2^1024 is past the largest power of two a double holds, so the
+        // rest goes into the series instead.
+        set k = 1023
+        set r = ln2_remainder(x, k)
+    }
+    // The series: 1 + r + r^2/2! + r^3/3! + ...
+    //
+    // The terms get smaller and smaller, so the sum is taken with the
+    // compensation Kahan's way: the error of every addition is carried
+    // over to the next one instead of being lost.
+    set term = 1.0 :f64 mut
+    set total = 1.0 :f64 mut
+    set compensation = 0.0 :f64 mut
+    set i = 1 :i64 mut
+    while i < 24 {
+        set divisor = i :f64
+        set term = term * r / divisor
+        set adjusted = term - compensation
+        set next_total = total + adjusted
+        set compensation = (next_total - total) - adjusted
+        set total = next_total
+        set i = i + 1
+    }
+    // 2^k, from its bit pattern. A power of two below the smallest normal
+    // one is a subnormal, and its bit pattern carries the mantissa alone.
+    set factor = 1.0 :f64 mut
+    if k < -1074 {
+        return 0.0
+    }
+    if k < -1022 {
+        set factor = bits::f64(k + 1074)
+    } else {
+        set factor = bits::f64((k + 1023) << 52)
+    }
+    return total * factor
+}
+
+// What is left of x after k powers of two have been taken out of it.
+//
+// The remainder has to be exact, because the series of the exponential is
+// evaluated at it, and an error in the remainder is an error in the
+// answer. The logarithm of two is written as two doubles - the one every
+// machine holds, and the part that double cannot hold - and the product
+// k*ln2 is taken apart with Dekker's split, so that what is left over is
+// known to the last bit.
+fn ln2_remainder: (x :f64, k :i64) :f64 {
+    set scale = k :f64
+    set product = scale * 0.6931471805599453
+    set remainder = (x - product) - two_product_error(scale, 0.6931471805599453) :f64 mut
+    set remainder = remainder - scale * 2.3190468138462996e-17
+    return remainder
+}
+
+// The natural logarithm of x.
+//
+// x is m * 2^e with m in [1, 2), and ln(m) is 2*atanh(s) with s = (m-1)
+// / (m+1). The series s + s^3/3 + s^5/5 + ... converges quickly because s
+// is at most a third, and every term of it has the same sign, so nothing
+// cancels.
+pub fn ln: (x :f64) :f64 {
+    if x != x {
+        return x
+    }
+    if x < 0.0 {
+        return 0.0 / 0.0
+    }
+    if x == 0.0 {
+        return 0.0 - 1.0 / 0.0
+    }
+    if x == 1.0 / 0.0 {
+        return x
+    }
+    set raw = bits::i64(x) :i64 mut
+    set exponent = ((raw >> 52) & 0x7FF) - 1023 :i64 mut
+    set mantissa = bits::f64((raw & 0x00FFFFFFFFFFFFF) | 0x3FF0000000000000) :f64 mut
+    if exponent == -1023 {
+        // A subnormal: scaled up first, and the scale taken out of the
+        // exponent afterwards.
+        set x = x * 18014398509481984.0
+        set raw = bits::i64(x)
+        set exponent = ((raw >> 52) & 0x7FF) - 1023 - 54
+        set mantissa = bits::f64((raw & 0x00FFFFFFFFFFFFF) | 0x3FF0000000000000)
+    }
+    set s = (mantissa - 1.0) / (mantissa + 1.0)
+    set s2 = s * s
+    set term = s :f64 mut
+    set total = s :f64 mut
+    set i = 3 :i64 mut
+    while i < 41 {
+        set term = term * s2
+        set total = total + term / i
+        set i = i + 2
+    }
+    set scale = exponent :f64
+    set product = scale * 0.6931471805599453
+    set remainder = product + two_product_error(scale, 0.6931471805599453) :f64 mut
+    set remainder = remainder + scale * 2.3190468138462996e-17
+    return 2.0 * total + remainder
+}
+// The logarithm of x in base ten.
+pub fn log10: (x :f64) :f64 {
+    return ln(x) / 2.302585092994046
+}
+
+// ── Rounding ───────────────────────────────────────────────────────────────
+//
+// The rounding family is named after the type it returns, the way the rest
+// of the standard library names a function that has more than one form:
+// `trunc::f64` rounds to a double, `trunc::i64` rounds to an integer.
+//
+// The names floor, ceil and round are compiler builtins: a bare call to one
+// of them is rewritten to a runtime call before it reaches this module.
+// That is why the work here goes through helpers with names of their own,
+// and why the public functions are reached by their full path.
+
+// True when the magnitude of x is small enough for the conversion to an
+// integer to be exact. Every finite double below 2^52 is a whole number
+// already, and the conversion of anything larger is where a rounding stops
+// being defined.
+fn whole_magnitude: (x :f64) :bool {
+    if x != x {
+        return false
+    }
+    return fabs(x) < 4503599627370496.0
+}
+
+// The integer part of x, toward zero.
+fn trunc_impl: (x :f64) :f64 {
+    if !whole_magnitude(x) {
+        // A NaN, an infinity, or a number too large to convert: there is no
+        // integer part to speak of, so the value is handed back as it is.
+        return x
+    }
+    set whole = x :i64
+    set result = whole :f64
+    return result
+}
+
+pub fn trunc: () {
+    // The integer part of x, toward zero.
+    pub fn f64: (x :f64) :f64 { return trunc_impl(x) }
+
+    // The integer part of x, toward zero, as an integer. A value with no
+    // integer part to speak of - a NaN, an infinity, or a number too large
+    // to convert - is reported as 0.
+    pub fn i64: (x :f64) :i64 {
+        if !whole_magnitude(x) {
+            return 0
+        }
+        set whole = x :i64
+        return whole
+    }
+}
+
+pub fn floor: () {
+    // The largest integer not greater than x.
+    pub fn f64: (x :f64) :f64 {
+        set t = trunc_impl(x)
+        if t == x {
+            return t
+        }
+        if x < 0.0 {
+            return t - 1.0
+        }
+        return t
+    }
+
+    // The largest integer not greater than x, as an integer.
+    pub fn i64: (x :f64) :i64 {
+        if !whole_magnitude(x) {
+            return 0
+        }
+        set whole = x :i64
+        set as_float = whole :f64
+        if as_float > x {
+            return whole - 1
+        }
+        return whole
+    }
+}
+
+pub fn ceil: () {
+    // The smallest integer not less than x.
+    pub fn f64: (x :f64) :f64 {
+        set t = trunc_impl(x)
+        if t == x {
+            return t
+        }
+        if x > 0.0 {
+            return t + 1.0
+        }
+        return t
+    }
+
+    // The smallest integer not less than x, as an integer.
+    pub fn i64: (x :f64) :i64 {
+        if !whole_magnitude(x) {
+            return 0
+        }
+        set whole = x :i64
+        set as_float = whole :f64
+        if as_float < x {
+            return whole + 1
+        }
+        return whole
+    }
+}
+
+pub fn round: () {
+    // The nearest integer, halfway cases away from zero. This is not the
+    // rounding a bank would pick, and it is not what a language that
+    // rounds to even would pick either: it is the rounding C's round does.
+    pub fn f64: (x :f64) :f64 {
+        set t = trunc_impl(x)
+        if t == x {
+            return t
+        }
+        set difference = x - t
+        if difference >= 0.5 {
+            return t + 1.0
+        }
+        if difference <= 0.0 - 0.5 {
+            return t - 1.0
+        }
+        return t
+    }
+
+    // The nearest integer, halfway cases away from zero, as an integer.
+    pub fn i64: (x :f64) :i64 {
+        if !whole_magnitude(x) {
+            return 0
+        }
+        set whole = x :i64
+        set as_float = whole :f64
+        set difference = x - as_float
+        if difference >= 0.5 {
+            return whole + 1
+        }
+        if difference <= 0.0 - 0.5 {
+            return whole - 1
+        }
+        return whole
+    }
+}
+
+// ── Integer arithmetic ──────────────────────────────────────────────────────
+//
+// The arithmetic on whole numbers, which needs nothing but the operations
+// the language already has.
+
+// The magnitude of an integer. The name is not `abs`: that one is a
+// compiler builtin, and a bare call to it never reaches this module.
+fn magnitude_i64: (x :i64) :i64 {
+    if x < 0 {
+        return 0 - x
+    }
+    return x
+}
+
+// The greatest common divisor of two integers. The result is never
+// negative, because both operands are reduced to their magnitudes first.
+pub fn gcd: (a :i64, b :i64) :i64 {
+    set x = magnitude_i64(a) :i64 mut
+    set y = magnitude_i64(b) :i64 mut
+    while y != 0 {
+        set t = x % y
+        set x = y
+        set y = t
+    }
+    return x
+}
+
+// The least common multiple. Zero when either operand is zero, which keeps
+// the identity lcm(0, n) = 0 rather than reporting a number built on a
+// division by zero.
+pub fn lcm: (a :i64, b :i64) :i64 {
+    if a == 0 || b == 0 {
+        return 0
+    }
+    return (a / gcd(a, b)) * b
+}
+
+// The factorial of n. One for n of zero or one, and zero for a negative n.
+pub fn factorial: (n :i64) :i64 {
+    if n < 0 {
+        return 0
+    }
+    set result = 1 :i64 mut
+    set i = 2 :i64 mut
+    while i <= n {
+        set result = result * i
+        set i = i + 1
+    }
+    return result
+}
+
+// The number of ways of choosing k things out of n. Zero when k is out of
+// range.
+pub fn comb: (n :i64, k :i64) :i64 {
+    if k < 0 || k > n {
+        return 0
+    }
+    if k > n - k {
+        set k = n - k
+    }
+    set result = 1 :i64 mut
+    set i = 1 :i64 mut
+    while i <= k {
+        set result = result * (n - k + i) / i
+        set i = i + 1
+    }
+    return result
+}
+
+// The number of ways of arranging k things out of n. Zero when k is out of
+// range.
+pub fn perm: (n :i64, k :i64) :i64 {
+    if k < 0 || k > n {
+        return 0
+    }
+    return factorial(n) / factorial(n - k)
+}
+
+// The integer square root: the largest integer whose square is not greater
+// than n. Newton's method, on integers, so that no rounding decides where
+// the answer lies.
+pub fn isqrt: (n :i64) :i64 {
+    if n < 0 {
+        return 0
+    }
+    if n < 2 {
+        return n
+    }
+    set x = n :i64 mut
+    set y = (x + 1) / 2 :i64 mut
+    while y < x {
+        set x = y
+        set y = (x + n / x) / 2
+    }
+    return x
+}

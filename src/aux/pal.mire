@@ -21,6 +21,11 @@
 
 module pal
 
+// The numeric services, in Mire. They used to be three C wrappers around
+// libm's `fabs`, `sqrt` and `pow`; they are the language's own arithmetic
+// now, and the C file that used to hold them is smaller for it.
+load mire::runtime::math
+
 // ── Stream selectors ────────────────────────────────────────────────────────
 // Match the runtime's rt_io_* selector convention: 1 = stdout, 2 = stderr,
 // 3 = stdin. Mire has no public module-level constants (`pub cons` is not in the
@@ -398,10 +403,6 @@ pub fn mem_reset_stats: () { rt_mem_reset_stats() }
 
 // ── Math ────────────────────────────────────────────────────────────────────
 
-extern fn rt_math_sqrt: (x: f64) :f64 lib "pal"
-extern fn rt_math_pow: (x: f64, y: f64) :f64 lib "pal"
-extern fn rt_math_fabs: (x: f64) :f64 lib "pal"
-
 // Absolute value for i64.
 pub fn math_abs_i64: (x: i64) :i64 {
     if x < 0 {
@@ -411,13 +412,13 @@ pub fn math_abs_i64: (x: i64) :i64 {
 }
 
 // Absolute value for f64.
-pub fn math_abs_f64: (x: f64) :f64 { return rt_math_fabs(x) }
+pub fn math_abs_f64: (x: f64) :f64 { return math::fabs(x) }
 
 // Square root for f64.
-pub fn math_sqrt_f64: (x: f64) :f64 { return rt_math_sqrt(x) }
+pub fn math_sqrt_f64: (x: f64) :f64 { return math::sqrt(x) }
 
 // Power for f64.
-pub fn math_pow_f64: (x: f64, y: f64) :f64 { return rt_math_pow(x, y) }
+pub fn math_pow_f64: (x: f64, y: f64) :f64 { return math::pow(x, y) }
 
 // Simple leaf functions for call_overhead benchmark.
 extern fn rt_math_leaf_add: (a: i64, b: i64) :i64 lib "pal"
