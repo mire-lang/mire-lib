@@ -89,6 +89,7 @@ externs = [
   "waitpid",
   "kill",
   "pipe",
+  "dup",
   "dup2",
   "chdir",
   "nanosleep",

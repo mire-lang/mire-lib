@@ -69,6 +69,10 @@ extern fn waitpid: (pid :i64, status :ptr, options :i64) :i32 lib "c"
 extern fn kill: (pid :i64, signal :i64) :i32 lib "c"
 extern fn pipe: (descriptors :ptr) :i32 lib "c"
 extern fn dup2: (old_fd :i64, new_fd :i64) :i32 lib "c"
+// The copy of a descriptor. A stream of a child belongs to the child and to
+// the reader that asked for it, and a copy is what lets the two hold it at
+// the same time.
+extern fn dup: (fd :i64) :i32 lib "c"
 extern fn chdir: (path :&str) :i32 lib "c"
 extern fn nanosleep: (request :ptr, remaining :ptr) :i32 lib "c"
 
@@ -190,6 +194,7 @@ pub fn sys_waitpid: (pid :i64, status :ptr, options :i64) :i32 { return waitpid(
 pub fn sys_kill: (pid :i64, signal :i64) :i32 { return kill(pid signal) }
 pub fn sys_pipe: (descriptors :ptr) :i32 { return pipe(descriptors) }
 pub fn sys_dup2: (old_fd :i64, new_fd :i64) :i32 { return dup2(old_fd new_fd) }
+pub fn sys_dup: (fd :i64) :i32 { return dup(fd) }
 pub fn sys_chdir: (path :&str) :i32 { return chdir(path) }
 pub fn sys_nanosleep: (request :ptr, remaining :ptr) :i32 { return nanosleep(request remaining) }
 pub fn sys_getenv: (name :&str) :ptr { return getenv(name) }
@@ -211,17 +216,32 @@ pub fn sys_setsockopt: (fd :i64, level :i64, name :i64, value :ptr, length :i64)
 
 // The managed allocator of the runtime. A platform call that hands back
 // text builds it with these two.
-extern fn rt_managed_from_slice: (src :ptr, len :i64) :str lib "pal"
-extern fn rt_managed_from_cstr: (cstr :ptr) :str lib "pal"
+extern fn rt_managed_from_slice: (src :ptr, len :i64) :str lib "c"
+extern fn rt_managed_from_cstr: (cstr :ptr) :str lib "c"
 
 // The byte accessors of the runtime. The platform layer keeps the state of
 // a resource in a block it allocated itself, and these are how it reads and
 // writes the fields of that block.
-extern fn rt_read_u8: (p :ptr) :i64 lib "pal"
-extern fn rt_read_u64: (p :ptr) :i64 lib "pal"
-extern fn rt_write_u8: (p :ptr, value :i64) lib "pal"
-extern fn rt_write_u64: (p :ptr, value :i64) lib "pal"
-extern fn rt_ptr_add: (p :ptr, delta :i64) :ptr lib "pal"
+extern fn rt_read_u8: (p :ptr) :i64 lib "c"
+extern fn rt_read_u64: (p :ptr) :i64 lib "c"
+extern fn rt_write_u8: (p :ptr, value :i64) lib "c"
+extern fn rt_write_u64: (p :ptr, value :i64) lib "c"
+extern fn rt_ptr_add: (p :ptr, delta :i64) :ptr lib "c"
+
+// The working directory the program was started in.
+//
+// The runtime captures it before the user code runs, because the platform
+// layer cannot: it is called from the program, and by then the program may
+// already have moved. The value is borrowed from the runtime.
+extern fn rt_startup_cwd: () :ptr lib "c"
+
+// The working directory the program was started in, or an empty string when
+// it could not be captured.
+pub fn startup_cwd: () :str {
+    set value = rt_startup_cwd()
+    if value == 0 { return "" }
+    return rt_managed_from_cstr(value)
+}
 
 // ── The flags of the C library ─────────────────────────────────────────────
 //

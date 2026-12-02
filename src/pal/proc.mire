@@ -16,6 +16,7 @@ load mire::str
 load mire::vec
 load mire::pal::host
 load mire::pal::sbx
+load mire::pal::channel
 
 // The exit status of the last process the platform layer waited for.
 //
@@ -27,6 +28,16 @@ set last_exit_code = 0 mut
 // The status of the last command the shell ran.
 set last_shell_status = 0 - 1 mut
 
+// The flags a child is started with.
+//
+// The numbers are the ones the C platform layer published: a child is asked
+// to wait, to have its output captured, to have its errors captured, or to
+// have both folded into one pipe.
+pub fn spawn_wait: () :i64 { return 1 }
+pub fn capture_stdout: () :i64 { return 2 }
+pub fn capture_stderr: () :i64 { return 4 }
+pub fn merge_stderr: () :i64 { return 8 }
+
 // The layout of the block a process handle stands for:
 //
 //   0  the pid of the child
@@ -36,6 +47,8 @@ set last_shell_status = 0 - 1 mut
 //   4  the buffer that holds the output collected so far
 //   5  the number of bytes in that buffer
 //   6  the capacity of that buffer
+//   7  the descriptor the program writes the child's input to
+//   8  the descriptor the program reads the child's errors from
 
 // The states a process handle can be in.
 fn state_running: () :i64 { return 0 }
@@ -64,6 +77,10 @@ pub fn last_exit: () :i64 { return last_exit_code }
 
 // Run `cmd` with `args` and capture its output. Blocks until the child is
 // done; the exit status is left for `last_exit`.
+//
+// Only the output of the child is captured: what it writes to its error
+// stream goes to the error stream of the program, where a person can see it.
+// `capture_merged` is the one that takes the two together.
 pub fn capture: (cmd :&str, args :vec[str]) :str {
     return capture_in(cmd args "")
 }
@@ -71,6 +88,18 @@ pub fn capture: (cmd :&str, args :vec[str]) :str {
 // Run `cmd` with `args` from `cwd`. An empty `cwd` keeps the current one.
 pub fn capture_in: (cmd :&str, args :vec[str], cwd :&str) :str {
     set job = start_in(cmd args cwd)
+    if job == 0 { return "" }
+    return collect(job)
+}
+
+// Run `cmd` with `args` from `cwd` and capture what it says and what it
+// complains about together.
+//
+// The two streams of the child end up in one pipe, in the order the child
+// wrote them. That is the shape to reach for when the only evidence of a
+// failure is on the error stream.
+pub fn capture_merged: (cmd :&str, args :vec[str], cwd :&str) :str {
+    set job = start_merged(cmd args cwd)
     if job == 0 { return "" }
     return collect(job)
 }
@@ -84,6 +113,20 @@ pub fn start: (cmd :&str, args :vec[str]) :i64 {
 // Start `cmd` with `args` in the background, running in `cwd`. An empty `cwd`
 // keeps the current one.
 pub fn start_in: (cmd :&str, args :vec[str], cwd :&str) :i64 {
+    return start_with(cmd args cwd false)
+}
+
+// Start `cmd` with `args` in the background, running in `cwd`, with the two
+// streams of the child captured together.
+pub fn start_merged: (cmd :&str, args :vec[str], cwd :&str) :i64 {
+    return start_with(cmd args cwd true)
+}
+
+// Start a child whose output is collected while it runs.
+//
+// The `merged` flag says whether the errors of the child go into the same
+// pipe as its output.
+fn start_with: (cmd :&str, args :vec[str], cwd :&str, merged :bool) :i64 {
     if cmd == "" {
         set last_exit_code = status_not_started()
         return 0
@@ -99,7 +142,7 @@ pub fn start_in: (cmd :&str, args :vec[str], cwd :&str) :i64 {
         set last_exit_code = status_not_started()
         return 0
     }
-    set job = launch(cmd table cwd true)
+    set job = launch(cmd table cwd false true false merged)
     if job == 0 {
         set last_exit_code = status_not_started()
         return 0
@@ -111,7 +154,7 @@ pub fn start_in: (cmd :&str, args :vec[str], cwd :&str) :i64 {
 //
 // The child keeps the standard streams of the program, so what it writes
 // goes where the program's own output goes. The handle is waited for with
-// `wait`.
+// `wait` and released with `close`.
 pub fn spawn: (cmd :&str) :i64 {
     if cmd == "" {
         set last_exit_code = status_not_started()
@@ -123,7 +166,7 @@ pub fn spawn: (cmd :&str) :i64 {
         set last_exit_code = status_not_started()
         return 0
     }
-    set job = launch(cmd table "" false)
+    set job = launch(cmd table "" false false false false)
     if job == 0 {
         set last_exit_code = status_not_started()
         return 0
@@ -131,18 +174,153 @@ pub fn spawn: (cmd :&str) :i64 {
     return job
 }
 
+// Start a child whose streams the program may want to hold.
+//
+// The three channel handles say which streams of the child are piped. A
+// handle of zero leaves the stream alone: the child writes to the streams
+// of the program itself. The flags ask for the same in a different way: a
+// flag of `capture_stdout` pipes the output even when no channel was
+// given.
+//
+// The handle that comes back is a process: it is waited for with `wait` and
+// released with `close`, and its streams are taken with `stdin`, `stdout`
+// and `stderr`.
+pub fn create: (cmd :&str, args :vec[str], flags :i64, stdin_ch :i64, stdout_ch :i64, stderr_ch :i64) :i64 {
+    if cmd == "" {
+        set last_exit_code = status_not_started()
+        return 0
+    }
+    set merged = (flags & merge_stderr()) != 0
+    // A handle that is not zero has to be a channel: a stream that cannot
+    // be a channel is a mistake in the program, not a stream to ignore.
+    if stdin_ch != 0 && host::typed_handle(stdin_ch host::kind_channel()) == 0 {
+        host::set_error(host::err_invalid_handle() "the input stream is not a channel")
+        set last_exit_code = status_not_started()
+        return 0
+    }
+    if stdout_ch != 0 && host::typed_handle(stdout_ch host::kind_channel()) == 0 {
+        host::set_error(host::err_invalid_handle() "the output stream is not a channel")
+        set last_exit_code = status_not_started()
+        return 0
+    }
+    if stderr_ch != 0 && host::typed_handle(stderr_ch host::kind_channel()) == 0 {
+        host::set_error(host::err_invalid_handle() "the error stream is not a channel")
+        set last_exit_code = status_not_started()
+        return 0
+    }
+    set want_stdout = stdout_ch != 0 || (flags & capture_stdout()) != 0 mut
+    set want_stderr = stderr_ch != 0 || (flags & capture_stderr()) != 0 mut
+    // The errors cannot have a pipe of their own and be folded into the
+    // output at the same time: one descriptor cannot be two destinations.
+    if merged {
+        if !want_stdout || want_stderr {
+            host::set_error(host::err_invalid() "the errors cannot be folded into an output that is not there")
+            set last_exit_code = status_not_started()
+            return 0
+        }
+        set want_stderr = false
+    }
+    set table = build_argv(cmd args)
+    if table == 0 {
+        set last_exit_code = status_not_started()
+        return 0
+    }
+    set job = launch(cmd table "" stdin_ch != 0 want_stdout want_stderr merged)
+    if job == 0 {
+        set last_exit_code = status_not_started()
+        return 0
+    }
+    return job
+}
+
+// The stream the program writes the child's input to.
+//
+// The handle is a channel the caller owns: it is closed with
+// `channel::close`, and closing it tells the child that nobody will write
+// again. The stream is handed over rather than copied, so the child sees
+// the end of its input when the channel is closed. A child whose input was
+// not piped has no such stream, and the answer is zero.
+pub fn stdin: (id :i64) :i64 {
+    set handle = host::typed_handle(id host::kind_proc())
+    if handle == 0 { return 0 }
+    set fd = host::payload_u64(handle 7)
+    if fd < 0 { return 0 }
+    // The process lets go of the stream: the channel owns it now.
+    host::set_payload_u64(handle 7 0 - 1)
+    return write_channel(fd)
+}
+
+// The stream the program reads the child's output from.
+pub fn stdout: (id :i64) :i64 {
+    set handle = host::typed_handle(id host::kind_proc())
+    if handle == 0 { return 0 }
+    return read_channel(host::payload_u64(handle 1))
+}
+
+// The stream the program reads the child's errors from.
+pub fn stderr: (id :i64) :i64 {
+    set handle = host::typed_handle(id host::kind_proc())
+    if handle == 0 { return 0 }
+    return read_channel(host::payload_u64(handle 8))
+}
+
+// A channel the program writes the child's input on.
+fn write_channel: (fd :i64) :i64 {
+    set block = host::handle_block(host::kind_channel() 2)
+    if block == 0 { return 0 }
+    host::set_payload_u64(block 0 0 - 1)
+    host::set_payload_u64(block 1 fd)
+    return (block :i64)
+}
+
+// A channel over one of the streams of a child.
+//
+// The descriptor is copied before it is handed over: the process keeps its
+// own end, and the channel gets one of its own, so the two can be closed
+// independently.
+fn read_channel: (fd :i64) :i64 {
+    if fd < 0 { return 0 }
+    set copy = host::sys_dup(fd)
+    if copy < 0 { return 0 }
+    set block = host::handle_block(host::kind_channel() 2)
+    if block == 0 {
+        host::sys_close(copy)
+        return 0
+    }
+    host::set_payload_u64(block 0 copy)
+    host::set_payload_u64(block 1 0 - 1)
+    return (block :i64)
+}
+
+// Release a process.
+//
+// A child that is still running is ended first: the handle goes back, and so
+// does the process, so a program that forgets to wait for a child does not
+// leave it behind. A child that was waited for is left alone: it has already
+// said what it had to say.
+pub fn close: (id :i64) {
+    set handle = host::typed_handle(id host::kind_proc())
+    if handle == 0 { return }
+    if host::payload_u64(handle 3) == state_running() {
+        host::sys_kill(host::payload_u64(handle 0) 9)
+        wait_for(handle 0)
+    }
+    release_process(handle)
+}
+
 // Wait for a process to end and return its status.
 //
 // The wait is a blocking one: the program holds until the child is done.
-// The handle is released, so a process is waited for once.
+// The handle stays valid, and a process that is waited for twice is waited
+// for once: the second wait finds the child already gone and says so.
 pub fn wait: (id :i64) :i64 {
     set handle = host::typed_handle(id host::kind_proc())
     if handle == 0 { return 0 - 1 }
+    if host::payload_u64(handle 3) != state_running() { return 0 - 1 }
     set status = wait_for(handle 0)
     host::set_payload_u64(handle 2 status)
     host::set_payload_u64(handle 3 state_finished())
     set last_exit_code = status
-    release_process(handle)
     return status
 }
 
@@ -184,7 +362,7 @@ pub fn shell: (command :&str) :str {
         set last_shell_status = status_not_started()
         return ""
     }
-    set job = launch("/bin/sh" table "" true)
+    set job = launch("/bin/sh" table "" false true false true)
     if job == 0 {
         set last_shell_status = status_not_started()
         return ""
@@ -199,37 +377,62 @@ pub fn shell: (command :&str) :str {
 // Start a child from an argument vector that is already built.
 //
 // The table belongs to this call: the child reads it as its argument vector
-// and the parent lets go of its own copy once the fork is done. When
-// `capture` is set the output of the child is collected through a pipe, and
-// otherwise the child keeps the streams of the program.
-fn launch: (cmd :&str, table :ptr, cwd :&str, capture :bool) :i64 {
-    set read_end = 0 - 1 :i64 mut
-    set write_end = 0 - 1 :i64 mut
-    set ends = host::null_ptr() mut
-    if capture {
-        // The pipe is created before the fork, so both ends are known on
-        // both sides.
-        set ends = host::block(2)
-        if ends == 0 {
+// and the parent lets go of its own copy once the fork is done. The four
+// flags say which of the streams of the child are piped: the input, the
+// output, the errors, and whether the errors are folded into the output.
+fn launch: (cmd :&str, table :ptr, cwd :&str, want_stdin :bool, want_stdout :bool, want_stderr :bool, merge_stderr :bool) :i64 {
+    // The pipes of the child: a pair of descriptors for the input, one for
+    // the output and one for the errors. A pair that is not wanted stays at
+    // -1, which is the number that says "there is no such descriptor".
+    set pipes = host::block(3)
+    if pipes == 0 {
+        host::release(table)
+        return 0
+    }
+    set stdin_read = 0 - 1 :i64 mut
+    set stdin_write = 0 - 1 :i64 mut
+    set stdout_read = 0 - 1 :i64 mut
+    set stdout_write = 0 - 1 :i64 mut
+    set stderr_read = 0 - 1 :i64 mut
+    set stderr_write = 0 - 1 :i64 mut
+
+    if want_stdin {
+        if host::sys_pipe(pipes) != 0 {
+            host::release(pipes)
             host::release(table)
             return 0
         }
-        if host::sys_pipe(ends) != 0 {
-            host::release(ends)
+        set stdin_read = host::load_u32(pipes)
+        set stdin_write = host::load_u32(host::advance(pipes 4))
+    }
+    if want_stdout {
+        if host::sys_pipe(host::advance(pipes 8)) != 0 {
+            close_pair(stdin_read stdin_write)
+            host::release(pipes)
             host::release(table)
             return 0
         }
-        set read_end = host::load_u32(ends)
-        set write_end = host::load_u32(host::advance(ends 4))
+        set stdout_read = host::load_u32(host::advance(pipes 8))
+        set stdout_write = host::load_u32(host::advance(pipes 12))
+    }
+    if want_stderr {
+        if host::sys_pipe(host::advance(pipes 16)) != 0 {
+            close_pair(stdin_read stdin_write)
+            close_pair(stdout_read stdout_write)
+            host::release(pipes)
+            host::release(table)
+            return 0
+        }
+        set stderr_read = host::load_u32(host::advance(pipes 16))
+        set stderr_write = host::load_u32(host::advance(pipes 20))
     }
 
     set pid = host::sys_fork()
     if pid < 0 {
-        if capture {
-            host::sys_close(read_end)
-            host::sys_close(write_end)
-            host::release(ends)
-        }
+        close_pair(stdin_read stdin_write)
+        close_pair(stdout_read stdout_write)
+        close_pair(stderr_read stderr_write)
+        host::release(pipes)
         host::release(table)
         return 0
     }
@@ -242,13 +445,23 @@ fn launch: (cmd :&str, table :ptr, cwd :&str, capture :bool) :i64 {
         if cwd != "" {
             if host::sys_chdir(cwd) != 0 { host::sys_exit_now(status_bad_directory()) }
         }
-        if capture {
-            host::sys_close(read_end)
-            host::sys_dup2(write_end 1)
+        if want_stdin {
+            host::sys_close(stdin_write)
+            host::sys_dup2(stdin_read 0)
+            host::sys_close(stdin_read)
+        }
+        if want_stdout {
+            host::sys_close(stdout_read)
+            host::sys_dup2(stdout_write 1)
             // The error stream goes into the same pipe, so the output of a
             // capture holds everything the child said.
-            host::sys_dup2(write_end 2)
-            host::sys_close(write_end)
+            if merge_stderr { host::sys_dup2(stdout_write 2) }
+            host::sys_close(stdout_write)
+        }
+        if want_stderr {
+            host::sys_close(stderr_write)
+            host::sys_dup2(stderr_read 2)
+            host::sys_close(stderr_read)
         }
         host::sys_execvp(cmd table)
         host::sys_exit_now(status_not_started())
@@ -256,24 +469,28 @@ fn launch: (cmd :&str, table :ptr, cwd :&str, capture :bool) :i64 {
 
     // The parent keeps the read end and lets go of the write end, so the
     // child sees the pipe close when it ends.
-    if capture {
-        host::sys_close(write_end)
-        host::release(ends)
-    }
+    if want_stdin { host::sys_close(stdin_read) }
+    if want_stdout { host::sys_close(stdout_write) }
+    if want_stderr { host::sys_close(stderr_write) }
+    host::release(pipes)
     // The child has a copy of the table of its own, so the parent can let go
     // of this one.
     host::release(table)
 
-    set handle = host::handle_block(host::kind_proc() 8)
+    set handle = host::handle_block(host::kind_proc() 9)
     if handle == 0 {
-        if capture { host::sys_close(read_end) }
+        // Only the ends the parent still holds are closed here: the other
+        // ones were given back to the child already.
+        if stdout_read >= 0 { host::sys_close(stdout_read) }
+        if stdin_write >= 0 { host::sys_close(stdin_write) }
+        if stderr_read >= 0 { host::sys_close(stderr_read) }
         return 0
     }
     host::set_payload_u64(handle 0 pid)
-    host::set_payload_u64(handle 1 read_end)
+    host::set_payload_u64(handle 1 stdout_read)
     host::set_payload_u64(handle 2 0)
     host::set_payload_u64(handle 3 state_running())
-    if capture {
+    if want_stdout {
         set buffer = host::allocate(chunk_size())
         set address = (buffer :i64)
         host::set_payload_u64(handle 4 address)
@@ -284,7 +501,15 @@ fn launch: (cmd :&str, table :ptr, cwd :&str, capture :bool) :i64 {
         host::set_payload_u64(handle 5 0)
         host::set_payload_u64(handle 6 0)
     }
+    host::set_payload_u64(handle 7 stdin_write)
+    host::set_payload_u64(handle 8 stderr_read)
     return (handle :i64)
+}
+
+// Close the two ends of a pipe, when there are two.
+fn close_pair: (read_end :i64, write_end :i64) {
+    if read_end >= 0 { host::sys_close(read_end) }
+    if write_end >= 0 { host::sys_close(write_end) }
 }
 
 // The argument vector of a shell command: the shell, the flag that says the
@@ -496,6 +721,12 @@ fn release_process: (handle :ptr) {
     set output = host::payload_u64(handle 1)
     if output >= 0 { host::sys_close(output) }
     host::set_payload_u64(handle 1 0 - 1)
+    set input = host::payload_u64(handle 7)
+    if input >= 0 { host::sys_close(input) }
+    host::set_payload_u64(handle 7 0 - 1)
+    set errors = host::payload_u64(handle 8)
+    if errors >= 0 { host::sys_close(errors) }
+    host::set_payload_u64(handle 8 0 - 1)
     set buffer = host::pointer(host::payload_u64(handle 4))
     if buffer != 0 { host::release(buffer) }
     host::set_payload_u64(handle 4 0)
