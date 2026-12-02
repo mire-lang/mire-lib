@@ -1,38 +1,29 @@
-// Errors - Mire native bindings.
+// Errors - the platform layer, in Mire.
 //
-// The PAL keeps the last error per thread. A call that fails records the code
-// and a message; the next call reads them back. The convention is that a call
-// reports failure through its return value - false, or a negative count - and
-// the reason is read from here.
+// The platform layer keeps the last error: a call that fails records the
+// code and a message, and the next call reads them back. The convention is
+// that a call reports failure through its return value - false, or a
+// negative count - and the reason is read from here.
 //
 // The error code is an i64 here because that is the type every package that
 // names the symbol declares: one C symbol can only have one type, so the
 // standard library, Kioto and this package have to agree.
+//
+// The state lives in the host, because every category writes to it and a
+// category that owned the state would have to be loaded by all the others.
 
 module err
 
-extern fn pal_last_error: () :i64 lib "pal"
-extern fn pal_last_error_message: () :ptr lib "pal"
-extern fn pal_strerror: (code: i64) :ptr lib "pal"
-extern fn pal_clear_error: () lib "pal"
-extern fn rt_managed_from_cstr: (cstr: ptr) :str lib "pal"
+load mire::pal::host
 
-// Last error code of this thread.
-pub fn last: () :i64 { return pal_last_error() }
+// Last error code. 0 when the last call succeeded.
+pub fn last: () :i64 { return host::error_code() }
 
 // Message of the last error. Empty when there is none.
-pub fn last_message: () :str {
-    set value = pal_last_error_message()
-    if value == 0 { return "" }
-    return rt_managed_from_cstr(value)
-}
+pub fn last_message: () :str { return host::error_message() }
 
 // Human-readable form of an error code.
-pub fn text: (code: i64) :str {
-    set value = pal_strerror(code)
-    if value == 0 { return "" }
-    return rt_managed_from_cstr(value)
-}
+pub fn text: (code :i64) :str { return host::error_text(code) }
 
 // Clear the last error.
-pub fn clear: () { pal_clear_error() }
+pub fn clear: () { host::clear_error() }

@@ -1,25 +1,163 @@
-// Sockets - Mire native bindings.
+// Sockets - the platform layer, in Mire.
 //
-// The socket handle is an opaque integer the runtime bridge hands out; the PAL
-// keeps the typed handle behind it, so a program cannot pass a listener where
-// a socket belongs.
+// A socket is one end of a connection. The handle is opaque: it is not a file
+// descriptor, and its numeric value says nothing about the socket.
+//
+// The two kinds of socket are the ones the platform layer has always had. A
+// stream socket carries bytes in order, and a datagram socket carries
+// messages that keep their boundaries.
+//
+// The address of a peer is resolved by the C library, and the structure the
+// library hands back is not the same everywhere, so the platform layer finds
+// the place the address sits in at runtime instead of assuming it.
 
 module socket
 
-extern fn rt_pal_socket_connect: (host: &str, port: u16, flags: i32) :i64 lib "pal"
-extern fn rt_pal_socket_send: (sock: i64, data: &str, len: i64) :i64 lib "pal"
-extern fn rt_pal_socket_recv: (sock: i64, buf: &mut str, max_len: i64) :i64 lib "pal"
-extern fn rt_pal_socket_close: (sock: i64) lib "pal"
+load mire::str
+load mire::pal::host
 
-// Connect to `host:port`. Returns a handle, or a negative value on failure.
-pub fn connect: (host: &str, port: u16, flags: i32) :i64 { return rt_pal_socket_connect(host port flags) }
+// The kinds of socket.
+pub fn tcp: () :i32 { return 1 :i32 }
+pub fn udp: () :i32 { return 2 :i32 }
+
+// The families the resolver can return.
+fn family_inet: () :i64 { return 2 }
+fn family_inet6: () :i64 { return 10 }
+
+// The socket types of the C library.
+fn sock_stream: () :i64 { return 1 }
+fn sock_dgram: () :i64 { return 2 }
+
+// The flag that says a descriptor is closed when the program exits.
+fn sock_cloexec: () :i64 { return 524288 }
+
+// The size of an IPv4 address.
+fn inet_length: () :i64 { return 16 }
+
+// The size of an IPv6 address.
+fn inet6_length: () :i64 { return 28 }
+
+// The offset of the address inside the structure the resolver returns.
+//
+// The structure holds a few numbers and then three pointers, and the place
+// the address sits in is not the same on every C library: it is at 24 on most
+// of them and at 32 on some. The offset is found at runtime, by looking at
+// which of the two candidates points at an address of a family this platform
+// knows. The three pointers follow one another, so the next entry of the
+// list is always sixteen bytes further on.
+fn address_offset: (list :ptr) :i64 {
+    if list == 0 { return 24 }
+    if known_family(host::pointer(host::load_u64(host::advance(list 24)))) { return 24 }
+    if known_family(host::pointer(host::load_u64(host::advance(list 32)))) { return 32 }
+    return 24
+}
+
+// True when `address` points at an address of a family this platform knows.
+fn known_family: (address :ptr) :bool {
+    if address == 0 { return false }
+    set family = host::load_u16(address)
+    return family == family_inet() || family == family_inet6()
+}
+
+// The socket type that goes with a kind of socket.
+fn socket_type: (flags :i32) :i64 {
+    if flags == 1 { return sock_stream() }
+    if flags == 2 { return sock_dgram() }
+    return 0
+}
+
+// Connect to `host:port`. Returns a handle, or 0 when the connection cannot
+// be made.
+pub fn connect: (host :&str, port :u16, flags :i32) :i64 {
+    set kind = socket_type(flags)
+    if kind == 0 {
+        host::set_error(host::err_invalid() "unknown kind of socket")
+        return 0
+    }
+    set number = (port :i64)
+    set service = str::from.i64(number)
+    set result = host::block(1)
+    if result == 0 { return 0 }
+    set status = host::sys_getaddrinfo(host service host::null_ptr() result)
+    if status != 0 {
+        host::release(result)
+        host::set_error(host::err_not_found() "the address could not be resolved")
+        return 0
+    }
+
+    // The list the resolver returns has one entry per address the host has,
+    // and the first one that connects is the one that is used.
+    set list = host::pointer(host::load_u64(result))
+    set offset = address_offset(list)
+    set entry = list mut
+    set descriptor = 0 - 1 :i64 mut
+    set failure = host::err_not_found() :i64 mut
+    while entry != 0 {
+        set address = host::pointer(host::load_u64(host::advance(entry offset)))
+        if address != 0 {
+            set family = host::load_u16(address)
+            set length = 0 :i64 mut
+            if family == family_inet() { set length = inet_length() }
+            if family == family_inet6() { set length = inet6_length() }
+            if length > 0 {
+                set opened = host::sys_socket(family kind | sock_cloexec() 0)
+                if opened >= 0 {
+                    if host::sys_connect(opened address length) == 0 {
+                        set descriptor = opened
+                        break
+                    }
+                    // The reason the address was refused is kept: closing the
+                    // descriptor would replace it with another one.
+                    set failure = host::errno_code()
+                    host::sys_close(opened)
+                }
+            }
+        }
+        // The next entry follows the address and the name of the host.
+        set entry = host::pointer(host::load_u64(host::advance(entry offset + 16)))
+    }
+    host::sys_freeaddrinfo(list)
+    host::release(result)
+
+    if descriptor < 0 {
+        host::set_error(failure "could not connect")
+        return 0
+    }
+    set block = host::handle_block(host::kind_socket() 1)
+    if block == 0 {
+        host::sys_close(descriptor)
+        return 0
+    }
+    host::set_payload_u64(block 0 descriptor)
+    return (block :i64)
+}
 
 // Send bytes. Returns the number of bytes sent, or -1 on error.
-pub fn send: (sock: i64, data: &str, len: i64) :i64 { return rt_pal_socket_send(sock data len) }
+pub fn send: (sock :i64, data :&str, len :i64) :i64 {
+    set handle = host::typed_handle(sock host::kind_socket())
+    if handle == 0 { return 0 - 1 }
+    if len <= 0 { return 0 - 1 }
+    set base = (data :ptr)
+    if base == 0 { return 0 - 1 }
+    return host::sys_send(host::payload_u64(handle 0) base len 0)
+}
 
 // Receive bytes into `buf`. Returns the number of bytes read, 0 at end of
 // stream.
-pub fn recv: (sock: i64, buf: &mut str, max_len: i64) :i64 { return rt_pal_socket_recv(sock buf max_len) }
+pub fn recv: (sock :i64, buf :&mut str, max_len :i64) :i64 {
+    set handle = host::typed_handle(sock host::kind_socket())
+    if handle == 0 { return 0 - 1 }
+    if max_len <= 0 { return 0 - 1 }
+    set base = (buf :ptr)
+    if base == 0 { return 0 - 1 }
+    return host::sys_recv(host::payload_u64(handle 0) base max_len 0)
+}
 
 // Close a socket.
-pub fn close: (sock: i64) { rt_pal_socket_close(sock) }
+pub fn close: (sock :i64) {
+    set handle = host::typed_handle(sock host::kind_socket())
+    if handle == 0 { return }
+    set descriptor = host::payload_u64(handle 0)
+    if descriptor >= 0 { host::sys_close(descriptor) }
+    host::release_handle(handle)
+}

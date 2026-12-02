@@ -1,14 +1,17 @@
-// Process control - Mire native bindings.
+// Process control - the platform layer, in Mire.
 //
-// The PAL-level process handle is a typed structure that the extern ABI
-// cannot carry, so the handle-based calls - create, wait, kill, close - are
-// not reachable from here yet. The runtime bridge in `proc` covers the same
-// ground with opaque integers. What is left here is the one call that needs
-// no handle at all: ending the process.
+// Ending the process is the one platform call that needs no handle: the
+// status code goes straight to the machine and the process is gone.
 
 module process
 
-extern fn pal_process_exit: (status_code: i32) lib "pal"
+load mire::pal::host
 
 // End the process with `status_code`. This call does not return.
-pub fn exit: (status_code: i32) { pal_process_exit(status_code) }
+//
+// The C library's `exit` is used rather than `_exit`, so the streams the
+// program wrote are flushed before the process ends: a program that
+// printed a line and ended should not lose the line.
+pub fn exit: (status_code :i64) {
+    host::sys_exit(status_code)
+}

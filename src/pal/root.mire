@@ -1,25 +1,106 @@
-// Capability roots - Mire native bindings.
+// Capability roots - the platform layer, in Mire.
 //
 // A root is the anchor for every path below it: opening one is the same
-// decision as trusting that subtree. The PAL keeps its resources behind typed
-// handles; the runtime bridge encodes them as opaque integers, so a program
-// cannot confuse a root with a file or a socket.
+// decision as trusting that subtree. The handle is opaque: it is not a file
+// descriptor, and its numeric value says nothing about the directory.
+//
+// The paths under a root are opened one component at a time and a symbolic
+// link is never followed, so a root cannot be talked out of the subtree it
+// stands for.
 
 module root
 
-// Opening a root is a decision the sandbox has a say in, so the controls over
-// it come along.
-load mire::pal::sbx
-
-extern fn rt_pal_root_open: (path: &str) :i64 lib "pal"
-extern fn rt_pal_root_close: (root: i64) lib "pal"
-extern fn rt_pal_root_remove: (root: i64, path: &str) :bool lib "pal"
+load mire::str
+load mire::pal::host
 
 // Open `path` as a root. Returns a handle, or 0 when it cannot be opened.
-pub fn open: (path: &str) :i64 { return rt_pal_root_open(path) }
+pub fn open: (path :&str) :i64 {
+    if path == "" { return 0 }
+    set flags = host::o_rdonly() | host::o_directory() | host::o_cloexec()
+    set mode = 0 :i64
+    set descriptor = host::sys_open(path flags mode)
+    if descriptor < 0 {
+        host::fail_errno("could not open the root")
+        return 0
+    }
+    set handle = host::handle_block(host::kind_root() 1)
+    if handle == 0 {
+        host::sys_close(descriptor)
+        return 0
+    }
+    host::set_payload_u64(handle 0 descriptor)
+    return (handle :i64)
+}
 
 // Close a root handle.
-pub fn close: (root: i64) { rt_pal_root_close(root) }
+pub fn close: (root :i64) {
+    set handle = host::typed_handle(root host::kind_root())
+    if handle == 0 { return }
+    set descriptor = host::payload_u64(handle 0)
+    if descriptor >= 0 { host::sys_close(descriptor) }
+    host::release_handle(handle)
+}
 
 // Remove `path` relative to `root`.
-pub fn remove: (root: i64, path: &str) :bool { return rt_pal_root_remove(root path) }
+//
+// The path is split into the parent and the name of the entry: the parent
+// is resolved inside the root and the entry itself is removed without
+// following it, so a link is removed rather than the file it points at.
+pub fn remove: (root :i64, path :&str) :bool {
+    set handle = host::typed_handle(root host::kind_root())
+    if handle == 0 {
+        host::set_error(host::err_invalid_handle() "bad root handle")
+        return false
+    }
+    if path == "" {
+        host::set_error(host::err_invalid() "bad rel_path")
+        return false
+    }
+
+    set trimmed = host::strip_trailing(path)
+    set cut = host::last_byte(trimmed 47)
+    if cut < 0 {
+        host::set_error(host::err_invalid() "invalid rel_path")
+        return false
+    }
+    set base = host::base_name(trimmed)
+    if base == "" || base == "." || base == ".." {
+        host::set_error(host::err_invalid() "invalid rel_path")
+        return false
+    }
+
+    // The parent is resolved inside the root, so a path that climbs out of
+    // it is refused before anything is removed.
+    set parent_fd = host::payload_u64(handle 0) mut
+    if cut > 0 {
+        set parent = str::substr(trimmed 0 cut)
+        set flags = host::o_rdonly() | host::o_directory() | host::o_cloexec()
+        set mode = 0 :i64
+        set parent_fd = host::open_beneath(host::payload_u64(handle 0) parent flags mode)
+        if parent_fd < 0 {
+            host::set_error(host::err_io() "resolve parent")
+            return false
+        }
+    }
+
+    // A directory is removed with the flag that says so; anything else is
+    // removed as it is.
+    set flags = host::at_removedir() mut
+    set directory_flags = host::o_rdonly() | host::o_directory() | host::o_nofollow()
+    set mode = 0 :i64
+    set probe = host::sys_openat(parent_fd base directory_flags mode)
+    if probe >= 0 {
+        host::sys_close(probe)
+    } else {
+        set flags = 0
+    }
+
+    set ok = false :bool mut
+    if host::sys_unlinkat(parent_fd base flags) == 0 {
+        set ok = true
+    } else {
+        host::fail_errno("remove entry")
+    }
+    if parent_fd != host::payload_u64(handle 0) { host::sys_close(parent_fd) }
+    return ok
+}

@@ -1,16 +1,41 @@
-// Secure memory - Mire native bindings.
+// Secure memory - the platform layer, in Mire.
 //
-// A secure block is wiped before it is released, so a secret that lived in it
-// does not stay readable in the freed pages. A secure block is released with
-// `free`, not with `mem::free`.
+// A secure block is wiped before it is released, so a secret that lived in
+// it does not stay readable in the freed pages. A secure block is released
+// with `free`, not with `mem::free`.
+//
+// The block carries its own size in the word before it, because the size is
+// what the wipe needs and the caller only has the address.
 
 module secure
 
-extern fn pal_secure_alloc: (size: i64) :ptr lib "pal"
-extern fn pal_secure_free: (p: ptr) lib "pal"
+load mire::pal::host
 
 // Allocate memory that is wiped on release. Returns null on failure.
-pub fn alloc: (size: i64) :ptr { return pal_secure_alloc(size) }
+pub fn alloc: (size :i64) :ptr {
+    if size <= 0 { return host::null_ptr() }
+    // The header word holds the size, and the payload starts after it.
+    set block = host::allocate(size + 8)
+    if block == 0 {
+        host::set_error(host::err_no_mem() "out of memory")
+        return host::null_ptr()
+    }
+    set base = block mut
+    set base[0] = size
+    host::zero(host::advance(block 8) size)
+    return host::advance(block 8)
+}
 
 // Release a secure block, wiping it first.
-pub fn free: (p: ptr) { pal_secure_free(p) }
+pub fn free: (p :ptr) {
+    if p == 0 { return }
+    set header = host::advance(p 0 - 8)
+    set size = host::load_u64(header)
+    if size > 0 {
+        // The header is wiped too: the size of a secret is not a secret,
+        // but the header and the payload share a page and the wipe is
+        // cheaper over both.
+        host::zero(header size + 8)
+    }
+    host::release(header)
+}

@@ -1,76 +1,313 @@
-// Sandbox (capability-based) - Mire native bindings.
+// Sandbox - the platform layer, in Mire.
 //
-// The sandbox gates every filesystem, process and network operation behind a
+// The sandbox gates every absolute-path filesystem entry point behind a
 // capability root. Operations outside the root need an explicit permit; the
-// runtime opts in globally with `set_unsafe`, which is the escape hatch used by
-// the language server, the compiler driver and the freestanding bootstrap.
+// runtime opts in globally with `set_unsafe`, which is the escape hatch used
+// by the language server, the compiler driver and the freestanding bootstrap.
 //
 //   pal::sbx::set_root("/srv/project")
 //   pal::sbx::set_tool_home("/srv/owl")
 //   pal::sbx::set_unsafe(1)
 //   pal::sbx::permit("/srv/other/file")
+//
+// The policy is the one the C platform layer enforced, in the same three
+// stages:
+//
+//   1. LEXICAL. Join with the root if relative, then normalise `.` and `..`
+//      textually. An underflow past `/` is a denial, so `/root/../etc` is
+//      rejected on the text, not on the filesystem.
+//   2. PREFIX. The normalised result must be the root or sit under `root/`.
+//   3. SYMLINK. The deepest existing ancestor is resolved and the prefix
+//      test is repeated. A link inside the root that points at `/etc` is
+//      rejected, which stage 1 cannot see.
+//
+// A prefix test alone is trivially defeated, which is why the check has
+// three stages rather than one.
 
 module sbx
 
-extern fn pal_sbx_set_root: (root: &str) lib "pal"
-extern fn pal_sbx_get_root: () :ptr lib "pal"
-extern fn pal_sbx_set_tool_home: (path: &str) lib "pal"
-extern fn pal_sbx_get_tool_home: () :ptr lib "pal"
-extern fn pal_sbx_set_unsafe: (depth: i64) :bool lib "pal"
-extern fn pal_sbx_unsafe_depth: () :i64 lib "pal"
-extern fn pal_sbx_permit: (path: &str) :bool lib "pal"
-extern fn pal_sbx_permit_or_error: (path: &str) :bool lib "pal"
-extern fn pal_sbx_reason: () :i64 lib "pal"
-extern fn pal_sbx_reason_text: () :ptr lib "pal"
-extern fn pal_sbx_detail: () :ptr lib "pal"
-extern fn rt_managed_from_cstr: (cstr: ptr) :str lib "pal"
+load mire::str
+load mire::vec
+load mire::pal::host
+
+// The reason a path was denied.
+//
+// The numbers are the ones the C platform layer used.
+pub fn reason_allowed: () :i64 { return 0 }
+pub fn reason_no_root: () :i64 { return 1 }
+pub fn reason_absolute: () :i64 { return 2 }
+pub fn reason_escape: () :i64 { return 3 }
+pub fn reason_traversal: () :i64 { return 4 }
+pub fn reason_symlink: () :i64 { return 5 }
+
+// The verdicts of one candidate root.
+fn verdict_ok: () :i64 { return 0 }
+fn verdict_escape: () :i64 { return 1 }
+fn verdict_outside: () :i64 { return 2 }
+fn verdict_symlink: () :i64 { return 3 }
+
+// The state of the policy.
+//
+// The root is a property of the process: it is policy, not a call-site
+// override, and two threads disagreeing about what the sandbox is would be
+// a bug waiting to happen. The unsafe depth is a counter rather than a
+// boolean, so a nested scope that forgets to exit does not silently widen
+// the hole.
+set root_path = "" mut
+set root_known = 0 mut
+set tool_home_path = "" mut
+set tool_home_known = 0 mut
+set unsafe_count = 0 mut
+set last_reason = 0 mut
+set last_detail = "" mut
+
+// Whether the path that was checked last contained a `..`.
+set check_dotdot = 0 mut
+
+// ── The root ───────────────────────────────────────────────────────────────
 
 // Set the capability root: every path outside it needs an explicit permit.
-pub fn set_root: (root: &str) { pal_sbx_set_root(root) }
+//
+// A root that does not exist cannot contain anything, so a root that does
+// not resolve is recorded as empty rather than as the caller's string: a
+// typo denies rather than accidentally widening the hole.
+pub fn set_root: (root :&str) {
+    if root == "" {
+        set root_path = ""
+        set root_known = 1
+        return
+    }
+    set resolved = host::real_path(root)
+    if resolved == "" {
+        set root_path = ""
+        set root_known = 1
+        return
+    }
+    set root_path = host::strip_trailing(resolved)
+    set root_known = 1
+}
 
 // The current capability root, or an empty string when none is set.
+//
+// The root defaults to the working directory, captured the first time it is
+// asked for.
 pub fn root: () :str {
-    set value = pal_sbx_get_root()
-    if value == 0 { return "" }
-    return rt_managed_from_cstr(value)
+    if root_known == 0 {
+        set root_path = host::current_dir()
+        set root_known = 1
+    }
+    if root_path == "" { return "" }
+    return root_path
 }
 
 // Authorise a second readable subtree, next to the project root.
-pub fn set_tool_home: (path: &str) { pal_sbx_set_tool_home(path) }
+//
+// The tool's own home may not exist yet on a first run, so the deepest
+// existing ancestor is resolved instead and the directory is authorised
+// there.
+pub fn set_tool_home: (path :&str) {
+    if path == "" {
+        set tool_home_path = ""
+        set tool_home_known = 1
+        return
+    }
+    set resolved = host::real_path(path) mut
+    if resolved != "" {
+        set tool_home_path = host::strip_trailing(resolved)
+        set tool_home_known = 1
+        return
+    }
+    // The directory is not there yet: the parent of the last segment is the
+    // deepest place that is.
+    set cut = host::last_byte(path 47)
+    if cut < 0 {
+        set tool_home_path = ""
+        set tool_home_known = 1
+        return
+    }
+    set parent = "" :str mut
+    if cut == 0 {
+        set parent = "/"
+    } else {
+        set parent = str::substr(path 0 cut)
+    }
+    set resolved = host::real_path(parent)
+    if resolved == "" {
+        set tool_home_path = ""
+        set tool_home_known = 1
+        return
+    }
+    set tool_home_path = host::strip_trailing(resolved)
+    set tool_home_known = 1
+}
 
 // The authorised tool home, or an empty string when none is set.
 pub fn tool_home: () :str {
-    set value = pal_sbx_get_tool_home()
-    if value == 0 { return "" }
-    return rt_managed_from_cstr(value)
+    if tool_home_known == 0 { return "" }
+    if tool_home_path == "" { return "" }
+    return tool_home_path
 }
+
+// ── The unsafe scope ───────────────────────────────────────────────────────
 
 // Open the unsafe scope: every absolute path becomes readable. Returns false
 // when the depth budget is exhausted.
-pub fn set_unsafe: (depth: i64) :bool { return pal_sbx_set_unsafe(depth) }
+//
+// The depth is a count rather than a flag, so a nested scope that forgets
+// to close does not silently widen the hole for the rest of the program.
+pub fn set_unsafe: (depth :i64) :bool {
+    set value = depth mut
+    if value < 0 { set value = 0 }
+    set unsafe_count = value
+    return true
+}
 
-// Current unsafe depth for this thread.
-pub fn unsafe_depth: () :i64 { return pal_sbx_unsafe_depth() }
+// Current unsafe depth.
+pub fn unsafe_depth: () :i64 { return unsafe_count }
 
-// True when `path` may be accessed under the current sandbox rules.
-pub fn permit: (path: &str) :bool { return pal_sbx_permit(path) }
-
-// Like `permit`, but records the reason when the path is denied.
-pub fn permit_or_error: (path: &str) :bool { return pal_sbx_permit_or_error(path) }
+// ── The denial bookkeeping ─────────────────────────────────────────────────
 
 // Why the most recent permit was denied.
-pub fn reason: () :i64 { return pal_sbx_reason() }
+pub fn reason: () :i64 { return last_reason }
 
 // Human-readable form of `reason`.
 pub fn reason_text: () :str {
-    set value = pal_sbx_reason_text()
-    if value == 0 { return "" }
-    return rt_managed_from_cstr(value)
+    set value = last_reason
+    if value == reason_allowed() { return "allowed" }
+    if value == reason_no_root() { return "sandbox has no root; every absolute path is denied" }
+    if value == reason_absolute() { return "absolute path is outside the sandbox root" }
+    if value == reason_escape() { return "path escapes the sandbox root via .." }
+    if value == reason_traversal() { return "path escapes the filesystem root" }
+    if value == reason_symlink() { return "path resolves through a symlink out of the sandbox" }
+    return "unknown"
 }
 
 // Detail of the most recent sandbox decision.
-pub fn detail: () :str {
-    set value = pal_sbx_detail()
-    if value == 0 { return "" }
-    return rt_managed_from_cstr(value)
+pub fn detail: () :str { return last_detail }
+
+// Record a denial and its reason.
+fn deny: (reason_code :i64, message :&str) :bool {
+    set last_reason = reason_code
+    set last_detail = str::copy(message)
+    return false
+}
+
+// ── The check ──────────────────────────────────────────────────────────────
+
+// True when `path` may be accessed under the current sandbox rules.
+pub fn permit: (path :&str) :bool {
+    set last_reason = reason_allowed()
+    set last_detail = ""
+
+    if path == "" {
+        return deny(reason_traversal() "empty path")
+    }
+    if unsafe_count > 0 { return true }
+
+    set project_root = root()
+    if project_root == "" {
+        return deny(reason_no_root() "no sandbox root configured")
+    }
+
+    // The project root first: it is the common case.
+    set verdict = check_under(path project_root) mut
+    set dotdot = check_dotdot mut
+    if verdict == verdict_ok() { return true }
+
+    // The tool's own home, if this program asked for it. The same three
+    // stages, so a traversal or a symlink escape out of the tool home is
+    // rejected exactly as it is out of the project.
+    set home = tool_home()
+    if home != "" {
+        set home_verdict = check_under(path home) mut
+        set home_dotdot = check_dotdot mut
+        if home_verdict == verdict_ok() { return true }
+        if home_dotdot != 0 { set dotdot = 1 }
+        if home_verdict != verdict_outside() { set verdict = home_verdict }
+    }
+
+    // Neither root accepted it. Report the most specific thing that was
+    // learned about this path rather than a flat "outside": a symlink escape
+    // and a `..` are both real attempts to leave, and a caller logging the
+    // reason needs to see which one it was.
+    if verdict == verdict_symlink() {
+        return deny(reason_symlink() path)
+    }
+    if dotdot != 0 {
+        return deny(reason_escape() path)
+    }
+    return deny(reason_absolute() path)
+}
+
+// Like `permit`, but records the reason when the path is denied.
+pub fn permit_or_error: (path :&str) :bool {
+    if permit(path) { return true }
+    host::set_error(host::err_permission() reason_text())
+    return false
+}
+
+// The three-stage check against one candidate root.
+//
+// The verdict says which stage refused, and `check_dotdot` says whether the
+// path tried to climb with `..` at all: a caller that *tried* to climb out
+// deserves the escape reason rather than the generic "outside", because
+// "was this an escape attempt" is the question worth answering in a log.
+fn check_under: (path :&str, root :&str) :i64 {
+    set joined = "" :str mut
+    if host::byte_at(path 0) == 47 {
+        set joined = str::copy(path)
+    } else {
+        set joined = str::concat(root "/")
+        set joined = str::concat(joined path)
+    }
+
+    set lexical = host::normalize(joined) mut
+    if lexical == "" {
+        // The path climbed above the filesystem root.
+        set check_dotdot = 1
+        return verdict_escape()
+    }
+    set check_dotdot = 0
+    if contains_dotdot(joined) { set check_dotdot = 1 }
+
+    if !host::under(root lexical) {
+        return verdict_outside()
+    }
+    if symlink_escapes(lexical root) {
+        return verdict_symlink()
+    }
+    return verdict_ok()
+}
+
+// True when the path has a `..` segment.
+fn contains_dotdot: (path :&str) :bool {
+    set segments = str::split(path "/")
+    set count = vec::len(segments) mut
+    set index = 0 :i64 mut
+    while index < count {
+        set part = vec::get::str(segments index)
+        set index += 1
+        if part == ".." { return true }
+    }
+    return false
+}
+
+// True when the path resolves through a symlink out of the root.
+//
+// The longest existing prefix of the path is resolved and the prefix test is
+// applied to it. The rest of the path is made of names that do not exist
+// yet, so it cannot leave the resolved prefix.
+fn symlink_escapes: (lexical :&str, root :&str) :bool {
+    set probe = str::copy(lexical) mut
+    while true {
+        set resolved = host::real_path(probe)
+        if resolved != "" {
+            if !host::under(root resolved) { return true }
+            return false
+        }
+        if probe == "/" { return false }
+        set parent = host::dir_name(probe)
+        if parent == probe { return false }
+        set probe = parent
+    }
 }

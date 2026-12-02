@@ -1,0 +1,68 @@
+// Hashes - the platform layer, in Mire.
+//
+// A hash is the fingerprint of a message: the same message always gives the
+// same digest, and a different message practically never gives the same
+// one. The digest is the raw bytes of the algorithm, not text: a program
+// that wants to print one has to encode it first.
+//
+// The hashing is the one of the cryptography library of the system, and the
+// platform layer only says which algorithm it wants.
+
+module hash
+
+load mire::str
+load mire::pal::host
+
+// The size of a SHA-256 digest.
+pub fn sha256_bytes: () :i64 { return 32 }
+
+// The size of a SHA-512 digest.
+pub fn sha512_bytes: () :i64 { return 64 }
+
+// The cryptography library of the system.
+extern fn sodium_init: () :i32 lib "c"
+extern fn crypto_hash_sha256: (digest :ptr, message :ptr, length :i64) :i32 lib "c"
+extern fn crypto_hash_sha512: (digest :ptr, message :ptr, length :i64) :i32 lib "c"
+
+// The SHA-256 digest of a message, written into `buffer`.
+//
+// The buffer has to have room for `sha256_bytes` bytes. The number of bytes
+// written is returned, or -1 when the digest could not be made.
+pub fn sha256: (message :&str, length :i64, buffer :&mut str, capacity :i64) :i64 {
+    return digest(message length buffer capacity sha256_bytes() 1)
+}
+
+// The SHA-512 digest of a message, written into `buffer`.
+//
+// The buffer has to have room for `sha512_bytes` bytes. The number of bytes
+// written is returned, or -1 when the digest could not be made.
+pub fn sha512: (message :&str, length :i64, buffer :&mut str, capacity :i64) :i64 {
+    return digest(message length buffer capacity sha512_bytes() 2)
+}
+
+// The digest of a message, in the way the algorithm asks for.
+//
+// The two algorithms differ in the size of the digest and in the function of
+// the library that computes it, and in nothing else.
+fn digest: (message :&str, length :i64, buffer :&mut str, capacity :i64, size :i64, algorithm :i64) :i64 {
+    if length < 0 || capacity < size { return 0 - 1 }
+    set text = (message :ptr)
+    if text == 0 { return 0 - 1 }
+    set out = (buffer :ptr)
+    if out == 0 { return 0 - 1 }
+    if sodium_init() < 0 {
+        host::set_error(host::err_io() "the cryptography library is not usable")
+        return 0 - 1
+    }
+    set status = 0 :i32 mut
+    if algorithm == 1 {
+        set status = crypto_hash_sha256(out text length)
+    } else {
+        set status = crypto_hash_sha512(out text length)
+    }
+    if status != 0 {
+        host::set_error(host::err_io() "the digest could not be made")
+        return 0 - 1
+    }
+    return size
+}

@@ -1,24 +1,116 @@
-// CPU - Mire native bindings.
+// CPU - the platform layer, in Mire.
+//
+// The processor count comes from `/proc/cpuinfo`, and the CPU time from the
+// process clock of the C library. The snapshot is the same set of numbers
+// the C platform layer produced, read from the files the kernel publishes
+// about the running process.
 
 module cpu
 
-extern fn pal_cpu_count: () :i64 lib "pal"
-extern fn pal_cpu_time_ms: () :i64 lib "pal"
-extern fn pal_cpu_snapshot: () :ptr lib "pal"
-extern fn pal_free: (p: ptr) lib "pal"
-extern fn rt_managed_from_cstr: (cstr: ptr) :str lib "pal"
+load mire::str
+load mire::vec
+load mire::pal::host
 
-// Number of processors the program may run on.
-pub fn count: () :i64 { return pal_cpu_count() }
+// The number of processors the program may run on.
+//
+// The count comes from `/proc/cpuinfo`: one `processor` line per processor
+// the kernel knows about. The C library could have said it with a single
+// call, but the name of that call's argument is not the same on every C
+// library, and a number that depends on which C library the program was
+// built against is a number worth avoiding.
+pub fn count: () :i64 {
+    set text = host::read_file("/proc/cpuinfo")
+    if text == "" { return 1 }
+    set total = 0 :i64 mut
+    set found = host::find_from(text "processor" 0) mut
+    while found >= 0 {
+        set total += 1
+        set found = host::find_from(text "processor" found + 1)
+    }
+    if total == 0 { return 1 }
+    return total
+}
 
 // CPU time used by the process, in milliseconds.
-pub fn time_ms: () :i64 { return pal_cpu_time_ms() }
+//
+// This is the time the process spent on the processor, not the time it
+// spent running: a process that waits for the disk uses no CPU while it
+// waits.
+pub fn time_ms: () :i64 {
+    set nanoseconds = host::clock_ns(2)
+    if nanoseconds < 0 { return 0 }
+    return nanoseconds / 1000000
+}
 
-// A snapshot of the CPU state, as a human-readable line.
+// A snapshot of the CPU state, as a line of JSON.
+//
+// The numbers are the ones the kernel publishes about the running process:
+// the user and system time it has used, the peak resident set it has had,
+// and the context switches it has caused and suffered.
 pub fn snapshot: () :str {
-    set value = pal_cpu_snapshot()
-    if value == 0 { return "" }
-    set copy = rt_managed_from_cstr(value)
-    pal_free(value)
-    return copy
+    set status = host::read_file("/proc/self/status")
+    set stat = host::read_file("/proc/self/stat")
+    set user_ms = user_time_ms(stat)
+    set system_ms = system_time_ms(stat)
+    set total_ms = user_ms + system_ms
+    set peak_kb = host::field_value(status "VmHWM")
+    set voluntary = host::field_value(status "voluntary_ctxt_switches")
+    set involuntary = host::field_value(status "nonvoluntary_ctxt_switches")
+
+    set out = "{\"user_ms\":" :str mut
+    set text = str::from::i64(user_ms) mut
+    set out = str::concat(out text)
+    set out = str::concat(out ",\"system_ms\":")
+    set text = str::from::i64(system_ms)
+    set out = str::concat(out text)
+    set out = str::concat(out ",\"total_ms\":")
+    set text = str::from::i64(total_ms)
+    set out = str::concat(out text)
+    set out = str::concat(out ",\"max_rss_kb\":")
+    set text = str::from::i64(peak_kb)
+    set out = str::concat(out text)
+    set out = str::concat(out ",\"voluntary_cs\":")
+    set text = str::from::i64(voluntary)
+    set out = str::concat(out text)
+    set out = str::concat(out ",\"involuntary_cs\":")
+    set text = str::from::i64(involuntary)
+    set out = str::concat(out text)
+    set out = str::concat(out "}")
+    return out
+}
+
+// The tick the kernel counts the CPU time of a process in.
+//
+// `/proc/self/stat` counts the user and the system time in ticks of a
+// hundredth of a second, which is the tick the kernel keeps on every
+// architecture Mire runs on.
+fn ticks_per_second: () :i64 { return 100 }
+
+// The user time of the process, in milliseconds.
+fn user_time_ms: (stat :&str) :i64 {
+    set fields = stat_fields(stat)
+    if vec::len(fields) < 12 { return 0 }
+    set value = vec::get::str(fields 11)
+    return str::to::i64(value) * 1000 / ticks_per_second()
+}
+
+// The system time of the process, in milliseconds.
+fn system_time_ms: (stat :&str) :i64 {
+    set fields = stat_fields(stat)
+    if vec::len(fields) < 13 { return 0 }
+    set value = vec::get::str(fields 12)
+    return str::to::i64(value) * 1000 / ticks_per_second()
+}
+
+// The fields of `/proc/self/stat` that follow the command name.
+//
+// The command name is in parentheses and may itself contain spaces and
+// parentheses, so the fields are counted from the last closing parenthesis
+// rather than from the start of the line.
+fn stat_fields: (stat :&str) :vec[str] {
+    set cut = host::last_byte(stat 41)
+    if cut < 0 { return [] :vec[str] }
+    set tail_len = str::len(stat) - cut - 1
+    set tail = str::substr(stat cut + 1 tail_len)
+    return str::split(tail " ")
 }

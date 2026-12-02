@@ -1,15 +1,171 @@
-// Unix domain sockets - Mire native bindings.
+// Unix domain sockets - the platform layer, in Mire.
+//
+// A unix socket is a socket of a filesystem path. The path has to be
+// absolute, and the directory that holds it has to be one that exists, so a
+// socket cannot be planted where nobody would find it.
 //
 // A unix listener is a listener handle, so it is closed with
 // `listener::close`; the connect side is a socket handle.
 
 module unix
 
-extern fn rt_pal_unix_connect: (path: &str, flags: i32) :i64 lib "pal"
-extern fn rt_pal_unix_bind: (path: &str, flags: i32) :i64 lib "pal"
+load mire::str
+load mire::pal::host
+load mire::pal::listener
 
-// Connect to a unix socket. Returns a handle, or a negative value on failure.
-pub fn connect: (path: &str, flags: i32) :i64 { return rt_pal_unix_connect(path flags) }
+// The kind of socket a unix path carries.
+pub fn stream: () :i32 { return 4 :i32 }
 
-// Listen on a unix socket path. Returns a handle, or a negative value.
-pub fn bind: (path: &str, flags: i32) :i64 { return rt_pal_unix_bind(path flags) }
+// The family of a unix address.
+fn family_unix: () :i64 { return 1 }
+
+// The socket type of the C library.
+fn sock_stream: () :i64 { return 1 }
+
+// The flag that says a descriptor is closed when the program exits.
+fn sock_cloexec: () :i64 { return 524288 }
+
+// The size of the name inside a unix address.
+fn path_capacity: () :i64 { return 108 }
+
+// The byte the name of a unix address starts at.
+fn name_offset: () :i64 { return 2 }
+
+// The mode a unix socket is created with: the owner and nobody else.
+fn socket_mode: () :i64 { return 384 }
+
+// The address of a unix path.
+//
+// The address is a family and the path itself. The path has to be absolute,
+// it has to fit in the address, and the entry it names cannot be `.` or `..`.
+// The directory that holds it has to be there: a socket whose parent is
+// missing cannot be reached.
+//
+// Returns the address, and its length is `unix_length(path)`. A null address
+// means the path was refused.
+fn unix_address: (path :&str) :ptr {
+    set nothing = host::null_ptr()
+    if path == "" { return nothing }
+    if host::byte_at(path 0) != 47 { return nothing }
+    set size = str::len(path)
+    if size <= 0 || size >= path_capacity() { return nothing }
+    set name = host::base_name(path)
+    if name == "" || name == "." || name == ".." { return nothing }
+    if !parent_is_directory(path) { return nothing }
+
+    set address = host::block(16)
+    if address == 0 { return nothing }
+    host::store_u16(address family_unix())
+    set index = 0 :i64 mut
+    while index < size {
+        host::store_u8(host::advance(address name_offset() + index) host::byte_at(path index))
+        set index += 1
+    }
+    host::store_u8(host::advance(address name_offset() + size) 0)
+    return address
+}
+
+// The length of the address of a unix path.
+//
+// The address is the family, the name of the socket, and the terminator that
+// ends it.
+fn unix_length: (path :&str) :i64 {
+    return name_offset() + str::len(path) + 1
+}
+
+// True when the directory that holds `path` is a directory that is there.
+fn parent_is_directory: (path :&str) :bool {
+    set cut = host::last_byte(path 47)
+    if cut < 0 { return false }
+    set parent = "/" :str mut
+    if cut > 0 {
+        set parent = str::substr(path 0 cut)
+    }
+    set flags = host::o_rdonly() | host::o_directory() | host::o_cloexec()
+    set mode = 0 :i64
+    set descriptor = host::sys_open(parent flags mode)
+    if descriptor < 0 { return false }
+    host::sys_close(descriptor)
+    return true
+}
+
+// Connect to a unix socket. Returns a handle, or 0 when the connection
+// cannot be made.
+pub fn connect: (path :&str, flags :i32) :i64 {
+    if flags != stream() {
+        host::set_error(host::err_invalid() "unknown kind of unix socket")
+        return 0
+    }
+    set address = unix_address(path)
+    if address == 0 {
+        host::set_error(host::err_invalid() "the path is not a usable unix socket path")
+        return 0
+    }
+    set length = unix_length(path)
+    set descriptor = host::sys_socket(family_unix() sock_stream() | sock_cloexec() 0)
+    if descriptor < 0 {
+        host::fail_errno("could not open the socket")
+        host::release(address)
+        return 0
+    }
+    if host::sys_connect(descriptor address length) != 0 {
+        host::fail_errno("could not connect")
+        host::sys_close(descriptor)
+        host::release(address)
+        return 0
+    }
+    host::release(address)
+    set block = host::handle_block(host::kind_socket() 1)
+    if block == 0 {
+        host::sys_close(descriptor)
+        return 0
+    }
+    host::set_payload_u64(block 0 descriptor)
+    return (block :i64)
+}
+
+// Listen on a unix socket path. Returns a handle, or 0 when the path cannot
+// be used.
+//
+// The socket belongs to the user who made it and to nobody else, and the
+// listener removes it when it closes.
+pub fn bind: (path :&str, flags :i32) :i64 {
+    if flags != stream() {
+        host::set_error(host::err_invalid() "unknown kind of unix socket")
+        return 0
+    }
+    set address = unix_address(path)
+    if address == 0 {
+        host::set_error(host::err_invalid() "the path is not a usable unix socket path")
+        return 0
+    }
+    set length = unix_length(path)
+    set descriptor = host::sys_socket(family_unix() sock_stream() | sock_cloexec() 0)
+    if descriptor < 0 {
+        host::fail_errno("could not open the socket")
+        host::release(address)
+        return 0
+    }
+    set bound = host::sys_bind(descriptor address length)
+    if bound != 0 {
+        host::fail_errno("could not bind the path")
+        host::sys_close(descriptor)
+        host::release(address)
+        return 0
+    }
+    host::release(address)
+    set changed = host::sys_chmod(path socket_mode())
+    if changed != 0 {
+        host::fail_errno("could not change the mode of the socket")
+        host::sys_close(descriptor)
+        host::sys_unlink(path)
+        return 0
+    }
+    if host::sys_listen(descriptor 128) != 0 {
+        host::fail_errno("could not listen on the path")
+        host::sys_close(descriptor)
+        host::sys_unlink(path)
+        return 0
+    }
+    return listener::adopt(descriptor path)
+}

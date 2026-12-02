@@ -1,21 +1,76 @@
-// Capability directories - Mire native bindings.
+// Capability directories - the platform layer, in Mire.
 //
-// A directory handle walks the entries below a root. The entry name is written
-// into a buffer the caller owns; the buffer has to be big enough for the name
-// and its terminator.
+// A directory handle walks the entries below a root. The entry name is
+// written into a buffer the caller owns; the buffer has to be big enough
+// for the name and its terminator.
+//
+// The names are the ones the directory itself holds, `.` and `..` included:
+// the platform layer does not decide what a caller wants to see.
 
 module dir
 
-extern fn rt_pal_dir_open: (root: i64, path: &str) :i64 lib "pal"
-extern fn rt_pal_dir_next_name: (dir: i64, out: &mut str, cap: i64) :i64 lib "pal"
-extern fn rt_pal_dir_close: (dir: i64) lib "pal"
+load mire::str
+load mire::pal::host
+
+// The offset of the name inside the directory entry the C library returns.
+//
+// The entry is a structure of an inode, an offset, a record length, a type
+// and the name itself. The name follows the first four on every 64-bit
+// Linux C library, so its offset is the same everywhere.
+fn name_offset: () :i64 { return 19 }
 
 // Open the directory `path` relative to `root`. Returns a handle, or 0.
-pub fn open: (root: i64, path: &str) :i64 { return rt_pal_dir_open(root path) }
+pub fn open: (root :i64, path :&str) :i64 {
+    set handle = host::typed_handle(root host::kind_root())
+    if handle == 0 { return 0 }
+    set flags = host::o_rdonly() | host::o_directory() | host::o_cloexec()
+    set mode = 0 :i64
+    set descriptor = host::open_beneath(host::payload_u64(handle 0) path flags mode)
+    if descriptor < 0 { return 0 }
+    set stream = host::sys_fdopendir(descriptor)
+    if stream == 0 {
+        host::sys_close(descriptor)
+        return 0
+    }
+    set block = host::handle_block(host::kind_dir() 1)
+    if block == 0 {
+        host::sys_closedir(stream)
+        return 0
+    }
+    set address = (stream :i64)
+    host::set_payload_u64(block 0 address)
+    return (block :i64)
+}
 
-// Write the name of the next entry into `out` and return its length, or 0 when
-// the directory is exhausted.
-pub fn next_name: (dir: i64, out: &mut str, cap: i64) :i64 { return rt_pal_dir_next_name(dir out cap) }
+// Write the name of the next entry into `out` and return its length, or 0
+// when the directory is exhausted.
+pub fn next_name: (dir :i64, out :&mut str, cap :i64) :i64 {
+    set handle = host::typed_handle(dir host::kind_dir())
+    if handle == 0 { return 0 - 1 }
+    if cap <= 0 { return 0 - 1 }
+    set base = (out :ptr)
+    if base == 0 { return 0 - 1 }
+    host::store_u8(base 0)
+    set stream = host::pointer(host::payload_u64(handle 0))
+    set entry = host::sys_readdir(stream)
+    if entry == 0 { return 0 }
+    set name = host::advance(entry name_offset())
+    set length = 0 :i64 mut
+    while length < cap - 1 {
+        set character = host::load_u8(host::advance(name length))
+        if character == 0 { break }
+        host::store_u8(host::advance(base length) character)
+        set length += 1
+    }
+    host::store_u8(host::advance(base length) 0)
+    return length
+}
 
 // Close a directory handle.
-pub fn close: (dir: i64) { rt_pal_dir_close(dir) }
+pub fn close: (dir :i64) {
+    set handle = host::typed_handle(dir host::kind_dir())
+    if handle == 0 { return }
+    set stream = host::pointer(host::payload_u64(handle 0))
+    if stream != 0 { host::sys_closedir(stream) }
+    host::release_handle(handle)
+}

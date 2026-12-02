@@ -1,8 +1,8 @@
-// Memory - Mire native bindings.
+// Memory - the platform layer, in Mire.
 //
-// The PAL owns the raw memory of a program: the blocks it hands out are
-// released with `free`, and a block that came from `secure::alloc` is released
-// with `secure::free` so the allocator can wipe it first.
+// The platform layer owns the raw memory of a program: the blocks it hands
+// out are released with `free`, and a block that came from `secure::alloc`
+// is released with `secure::free` so the allocator can wipe it first.
 //
 // These are the platform allocator, not the managed allocator the language
 // runtime uses for Mire strings and collections. A program that manages its
@@ -11,50 +11,135 @@
 
 module mem
 
-extern fn pal_alloc: (size: i64) :ptr lib "pal"
-extern fn pal_realloc: (p: ptr, new_size: i64) :ptr lib "pal"
-extern fn pal_free: (p: ptr) lib "pal"
-extern fn pal_memory_reserve: (size: i64) :ptr lib "pal"
-extern fn pal_memory_release: (region: ptr, size: i64) :bool lib "pal"
-extern fn pal_mem_total: () :i64 lib "pal"
-extern fn pal_mem_available: () :i64 lib "pal"
-extern fn pal_mem_process: () :i64 lib "pal"
-extern fn pal_mem_process_bytes: () :i64 lib "pal"
-extern fn pal_mem_format: (bytes: i64) :ptr lib "pal"
-extern fn rt_managed_from_cstr: (cstr: ptr) :str lib "pal"
+load mire::str
+load mire::pal::host
+
+// The units the byte count is scaled by.
+fn unit_count: () :i64 { return 6 }
+
+// The protection of a reserved region: PROT_READ | PROT_WRITE.
+fn protection: () :i64 { return 3 }
+
+// The flags of a reserved region: MAP_PRIVATE | MAP_ANONYMOUS |
+// MAP_NORESERVE.
+fn mapping_flags: () :i64 { return 16418 }
 
 // Allocate raw memory. Returns null on failure.
-pub fn alloc: (size: i64) :ptr { return pal_alloc(size) }
+pub fn alloc: (size :i64) :ptr {
+    set block = host::allocate(size)
+    if block == 0 {
+        host::set_error(host::err_no_mem() "out of memory")
+    }
+    return block
+}
 
 // Resize a block. Returns null on failure; the old block is untouched then.
-pub fn realloc: (p: ptr, new_size: i64) :ptr { return pal_realloc(p new_size) }
+pub fn realloc: (p :ptr, new_size :i64) :ptr {
+    set grown = host::grow(p new_size)
+    if grown == 0 {
+        host::set_error(host::err_no_mem() "out of memory")
+    }
+    return grown
+}
 
 // Release a block.
-pub fn free: (p: ptr) { pal_free(p) }
+pub fn free: (p :ptr) { host::release(p) }
 
 // Reserve a region of memory. Returns null on failure.
-pub fn reserve: (size: i64) :ptr { return pal_memory_reserve(size) }
+//
+// The region is reserved without its pages being committed, so a program
+// that reserves a great deal and touches little of it pays for what it
+// used.
+pub fn reserve: (size :i64) :ptr {
+    if size <= 0 {
+        host::set_error(host::err_invalid() "invalid virtual memory reservation size")
+        return host::null_ptr()
+    }
+    set region = host::sys_mmap(host::null_ptr() size protection() mapping_flags() 0 - 1 0)
+    set address = (region :i64)
+    if address == 0 - 1 {
+        host::set_error(host::err_io() "virtual memory reservation failed")
+        return host::null_ptr()
+    }
+    return region
+}
 
 // Release a reserved region.
-pub fn release: (region: ptr, size: i64) :bool { return pal_memory_release(region size) }
+pub fn release: (region :ptr, size :i64) :bool {
+    if region == 0 || size <= 0 {
+        host::set_error(host::err_invalid() "invalid virtual memory region")
+        return false
+    }
+    if host::sys_munmap(region size) != 0 {
+        host::fail_errno("virtual memory release failed")
+        return false
+    }
+    return true
+}
 
 // Total memory of the machine.
-pub fn total: () :i64 { return pal_mem_total() }
+pub fn total: () :i64 {
+    set text = host::read_file("/proc/meminfo")
+    if text == "" { return 0 }
+    return host::field_value(text "MemTotal") * 1024
+}
 
 // Memory still available on the machine.
-pub fn available: () :i64 { return pal_mem_available() }
+pub fn available: () :i64 {
+    set text = host::read_file("/proc/meminfo")
+    if text == "" { return 0 }
+    return host::field_value(text "MemAvailable") * 1024
+}
 
 // Memory used by the process.
-pub fn process: () :i64 { return pal_mem_process() }
+pub fn process: () :i64 {
+    set text = host::read_file("/proc/self/status")
+    if text == "" { return 0 }
+    return host::field_value(text "VmRSS") * 1024
+}
 
 // Resident memory of the process, in bytes.
-pub fn process_bytes: () :i64 { return pal_mem_process_bytes() }
+pub fn process_bytes: () :i64 { return process() }
 
 // Human-readable form of a byte count, such as "1.5 MiB".
-pub fn format: (bytes: i64) :str {
-    set value = pal_mem_format(bytes)
-    if value == 0 { return "" }
-    set copy = rt_managed_from_cstr(value)
-    pal_free(value)
-    return copy
+//
+// The number is scaled until it fits in a unit, and it is printed with one
+// decimal: a byte count is a measure of size, and one decimal is enough to
+// tell a kilobyte from a megabyte without pretending to more precision than
+// the number has.
+pub fn format: (bytes :i64) :str {
+    set sign = "" :str mut
+    set value = bytes mut
+    if value < 0 {
+        set sign = "-"
+        set value = 0 - value
+    }
+    set scaled = value * 10 mut
+    set unit = 0 :i64 mut
+    while scaled >= 10240 && unit < unit_count() - 1 {
+        set scaled = scaled / 1024
+        set unit += 1
+    }
+    set whole = scaled / 10
+    set fraction = scaled % 10
+
+    set out = sign :str mut
+    set number = str::from::i64(whole) mut
+    set out = str::concat(out number)
+    set out = str::concat(out ".")
+    set number = str::from::i64(fraction)
+    set out = str::concat(out number)
+    set out = str::concat(out " ")
+    set out = str::concat(out unit_name(unit))
+    return out
+}
+
+// The name of a unit of the byte count.
+fn unit_name: (unit :i64) :str {
+    if unit == 0 { return "B" }
+    if unit == 1 { return "KB" }
+    if unit == 2 { return "MB" }
+    if unit == 3 { return "GB" }
+    if unit == 4 { return "TB" }
+    return "PB"
 }

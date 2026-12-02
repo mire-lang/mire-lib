@@ -1,4 +1,4 @@
-// Standard streams - Mire native bindings.
+// Standard streams - the platform layer, in Mire.
 //
 // Stream selectors: 1 = stdout, 2 = stderr.
 //
@@ -7,15 +7,54 @@
 
 module stdio
 
-extern fn pal_stdio_write: (selector: i64, buffer: &str, length: i64) :i64 lib "pal"
-extern fn pal_stdio_error: (selector: i64) :i64 lib "pal"
-extern fn pal_stdio_clear_error: (selector: i64) :i64 lib "pal"
+load mire::pal::host
+
+// The error state of the two streams. A stream that has refused a write
+// stays in that state until the caller clears it, so a program that writes
+// a lot can find out that its output went nowhere.
+set error_out = 0 mut
+set error_err = 0 mut
 
 // Write bytes to a stream. Returns bytes written, or -1 on error.
-pub fn write: (selector: i64, buffer: &str, length: i64) :i64 { return pal_stdio_write(selector buffer length) }
+pub fn write: (selector :i64, buffer :&str, length :i64) :i64 {
+    if length <= 0 { return 0 }
+    set base = (buffer :ptr)
+    if base == 0 { return 0 - 1 }
+    set written = host::sys_write(stream_descriptor(selector) base length)
+    if written < 0 {
+        mark_error(selector)
+        return 0 - 1
+    }
+    return written
+}
 
 // Error state of a stream: 0 when the stream is healthy.
-pub fn error: (selector: i64) :i64 { return pal_stdio_error(selector) }
+pub fn error: (selector :i64) :i64 {
+    if selector == 2 { return error_err }
+    return error_out
+}
 
 // Clear the error state of a stream.
-pub fn clear_error: (selector: i64) :i64 { return pal_stdio_clear_error(selector) }
+pub fn clear_error: (selector :i64) :i64 {
+    if selector == 2 {
+        set error_err = 0
+    } else {
+        set error_out = 0
+    }
+    return 0
+}
+
+// The descriptor behind a stream selector.
+fn stream_descriptor: (selector :i64) :i64 {
+    if selector == 2 { return 2 }
+    return 1
+}
+
+// Record that a stream refused a write.
+fn mark_error: (selector :i64) {
+    if selector == 2 {
+        set error_err = 1
+    } else {
+        set error_out = 1
+    }
+}

@@ -1,12 +1,46 @@
-// Terminal input - Mire native bindings.
+// Terminal input - the platform layer, in Mire.
 //
 // A line read here comes from the terminal itself, not from standard input,
 // so it does not consume a byte that a pipe delivered.
+//
+// The terminal is opened for the length of the read and closed again, so a
+// program that never asks for a line never holds the terminal open.
 
 module tty
 
-extern fn pal_tty_read_line: (buffer: &mut str, capacity: i64) :i64 lib "pal"
+load mire::pal::host
+
+// The path of the controlling terminal.
+fn terminal: () :str { return "/dev/tty" }
 
 // Read one line from the terminal into `buffer`. Returns the number of bytes
 // read, without the line terminator.
-pub fn read_line: (buffer: &mut str, capacity: i64) :i64 { return pal_tty_read_line(buffer capacity) }
+pub fn read_line: (buffer :&mut str, capacity :i64) :i64 {
+    if capacity <= 0 { return 0 - 1 }
+    set base = (buffer :ptr)
+    if base == 0 { return 0 - 1 }
+    // O_RDONLY, O_CLOEXEC, O_NOCTTY: the terminal is read, it is not
+    // inherited by a child, and it does not become the controlling terminal
+    // of the process.
+    set flags = host::o_rdonly() | host::o_cloexec() | host::o_noctty()
+    set mode = 0 :i64
+    set descriptor = host::sys_open(terminal() flags mode)
+    if descriptor < 0 { return 0 - 1 }
+    set length = 0 :i64 mut
+    while length < capacity - 1 {
+        set received = host::sys_read(descriptor host::advance(base length) 1)
+        if received == 0 { break }
+        if received < 0 {
+            if host::errno() == 4 { continue }
+            host::sys_close(descriptor)
+            return 0 - 1
+        }
+        set length += 1
+        if host::load_u8(host::advance(base length - 1)) == 10 { break }
+    }
+    host::sys_close(descriptor)
+    // The line is terminated in the buffer, so a caller that reads it as a
+    // string sees the end of it.
+    host::store_u8(host::advance(base length) 0)
+    return length
+}

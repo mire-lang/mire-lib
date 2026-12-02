@@ -1,94 +1,226 @@
-// Filesystem (absolute paths) - Mire native bindings.
+// Filesystem - the platform layer, in Mire.
 //
 // These calls work on absolute paths and are subject to the sandbox: a path
 // outside the capability root needs a permit. The capability-based entry
 // points live in `root`, `file` and `dir`; prefer those when the path should
 // stay inside a known subtree.
 //
-// The string-returning calls hand back a copy the caller owns; the PAL buffer
-// behind it is released before the call returns.
+// The string-returning calls hand back a copy the caller owns.
 
 module fs
 
-// Every call here is subject to the sandbox, so the controls over it come
-// along: a program that loads this category can open the scope it needs.
+load mire::str
+load mire::pal::host
 load mire::pal::sbx
 
-extern fn pal_fs_exists: (path: &str) :bool lib "pal"
-extern fn pal_fs_mkdir: (path: &str) :bool lib "pal"
-extern fn pal_fs_rmdir: (path: &str) :bool lib "pal"
-extern fn pal_fs_unlink: (path: &str) :bool lib "pal"
-extern fn pal_fs_remove: (path: &str) :bool lib "pal"
-extern fn pal_fs_read_file: (path: &str) :ptr lib "pal"
-extern fn pal_fs_ext: (path: &str) :ptr lib "pal"
-extern fn pal_fs_dir: (path: &str) :ptr lib "pal"
-extern fn pal_fs_name: (path: &str) :ptr lib "pal"
-extern fn pal_fs_is_file: (path: &str) :bool lib "pal"
-extern fn pal_fs_copy: (src: &str, dst: &str) :bool lib "pal"
-extern fn pal_fs_move: (src: &str, dst: &str) :bool lib "pal"
-extern fn pal_fs_chmod: (path: &str, mode: &str) :bool lib "pal"
-extern fn pal_free: (p: ptr) lib "pal"
-extern fn rt_managed_from_cstr: (cstr: ptr) :str lib "pal"
+// The mode a directory is created with.
+fn directory_mode: () :i64 { return 493 }
+
+// The mode a file is created with.
+fn file_mode: () :i64 { return 420 }
 
 // True when something exists at `path`.
-pub fn exists: (path: &str) :bool { return pal_fs_exists(path) }
+pub fn exists: (path :&str) :bool {
+    if !sbx::permit(path) { return false }
+    set flags = host::o_rdonly()
+    return host::sys_access(path flags) == 0
+}
 
 // Create a directory.
-pub fn mkdir: (path: &str) :bool { return pal_fs_mkdir(path) }
+pub fn mkdir: (path :&str) :bool {
+    if !sbx::permit_or_error(path) { return false }
+    set mode = directory_mode()
+    if host::sys_mkdir(path mode) != 0 {
+        host::fail_errno("could not create the directory")
+        return false
+    }
+    return true
+}
 
 // Remove an empty directory.
-pub fn rmdir: (path: &str) :bool { return pal_fs_rmdir(path) }
+pub fn rmdir: (path :&str) :bool {
+    if !sbx::permit_or_error(path) { return false }
+    if host::sys_rmdir(path) != 0 {
+        host::fail_errno("could not remove the directory")
+        return false
+    }
+    return true
+}
 
 // Remove a file.
-pub fn unlink: (path: &str) :bool { return pal_fs_unlink(path) }
+pub fn unlink: (path :&str) :bool {
+    if !sbx::permit_or_error(path) { return false }
+    if host::sys_unlink(path) != 0 {
+        host::fail_errno("could not remove the file")
+        return false
+    }
+    return true
+}
 
 // Remove a file or a directory, whichever `path` names.
-pub fn remove: (path: &str) :bool { return pal_fs_remove(path) }
+//
+// A directory that is not empty is not removed: the removal of a tree is
+// the caller's business, not the platform layer's.
+pub fn remove: (path :&str) :bool {
+    if path == "" {
+        host::set_error(host::err_invalid() "null or empty path")
+        return false
+    }
+    if !sbx::permit_or_error(path) { return false }
+    if is_directory(path) {
+        if host::sys_rmdir(path) != 0 {
+            host::fail_errno("remove failed")
+            return false
+        }
+        return true
+    }
+    if host::sys_unlink(path) != 0 {
+        host::fail_errno("remove failed")
+        return false
+    }
+    return true
+}
 
 // Read a whole file. Returns an empty string when it cannot be read.
-pub fn read_file: (path: &str) :str {
-    set value = pal_fs_read_file(path)
-    if value == 0 { return "" }
-    set copy = rt_managed_from_cstr(value)
-    pal_free(value)
+pub fn read_file: (path :&str) :str {
+    if !sbx::permit_or_error(path) { return "" }
+    set flags = host::o_rdonly()
+    set mode = 0 :i64
+    set descriptor = host::sys_open(path flags mode)
+    if descriptor < 0 { return "" }
+    // The size is found with a seek, and a seek moves the position: the read
+    // that follows would start at the end of the file and read nothing. The
+    // position is put back where it was before the file is read.
+    set position = host::sys_lseek(descriptor 0 host::seek_current())
+    set size = host::sys_lseek(descriptor 0 host::seek_end())
+    if position >= 0 { host::sys_lseek(descriptor position host::seek_begin()) }
+    if size <= 0 {
+        host::sys_close(descriptor)
+        return ""
+    }
+    set buffer = host::allocate(size)
+    if buffer == 0 {
+        host::sys_close(descriptor)
+        return ""
+    }
+    set total = host::sys_read(descriptor buffer size)
+    host::sys_close(descriptor)
+    if total <= 0 {
+        host::release(buffer)
+        return ""
+    }
+    set copy = host::from_slice(buffer total)
+    host::release(buffer)
     return copy
 }
 
 // Extension of a path, without the dot.
-pub fn ext: (path: &str) :str {
-    set value = pal_fs_ext(path)
-    if value == 0 { return "" }
-    set copy = rt_managed_from_cstr(value)
-    pal_free(value)
-    return copy
-}
+pub fn ext: (path :&str) :str { return host::extension(path) }
 
 // Directory part of a path.
-pub fn dir: (path: &str) :str {
-    set value = pal_fs_dir(path)
-    if value == 0 { return "" }
-    set copy = rt_managed_from_cstr(value)
-    pal_free(value)
-    return copy
-}
+pub fn dir: (path :&str) :str { return host::dir_name(path) }
 
 // File name part of a path.
-pub fn name: (path: &str) :str {
-    set value = pal_fs_name(path)
-    if value == 0 { return "" }
-    set copy = rt_managed_from_cstr(value)
-    pal_free(value)
-    return copy
-}
+pub fn name: (path :&str) :str { return host::base_name(path) }
 
 // True when `path` is a regular file.
-pub fn is_file: (path: &str) :bool { return pal_fs_is_file(path) }
+//
+// The C library's `stat` returns a structure, and the extern ABI of Mire
+// cannot carry one, so the question is answered with two calls instead: a
+// path that opens as a directory is a directory, and a path that opens at
+// all is something else.
+pub fn is_file: (path :&str) :bool {
+    if !sbx::permit(path) { return false }
+    if is_directory(path) { return false }
+    set flags = host::o_rdonly()
+    set mode = 0 :i64
+    set descriptor = host::sys_open(path flags mode)
+    if descriptor < 0 { return false }
+    host::sys_close(descriptor)
+    return true
+}
 
 // Copy a file.
-pub fn copy: (src: &str, dst: &str) :bool { return pal_fs_copy(src dst) }
+pub fn copy: (src :&str, dst :&str) :bool {
+    if !sbx::permit_or_error(src) { return false }
+    if !sbx::permit_or_error(dst) { return false }
+    set flags = host::o_rdonly() mut
+    set mode = 0 :i64
+    set source = host::sys_open(src flags mode)
+    if source < 0 { return false }
+    set flags = host::o_wronly() | host::o_creat() | host::o_trunc()
+    set created = file_mode()
+    set target = host::sys_open(dst flags created)
+    if target < 0 {
+        host::sys_close(source)
+        return false
+    }
+    set buffer = host::allocate(8192)
+    if buffer == 0 {
+        host::sys_close(source)
+        host::sys_close(target)
+        return false
+    }
+    set copied = 0 :i64 mut
+    set failed = false :bool mut
+    while true {
+        set total = host::sys_read(source buffer 8192)
+        if total < 0 {
+            set failed = true
+            break
+        }
+        if total == 0 { break }
+        set written = host::sys_write(target buffer total)
+        if written != total {
+            set failed = true
+            break
+        }
+        set copied += total
+    }
+    host::release(buffer)
+    host::sys_close(source)
+    host::sys_close(target)
+    if failed {
+        // A half-written copy is worse than none: the caller asked for a
+        // copy and got something that is not the file.
+        host::fail_errno("could not copy the file")
+        host::sys_unlink(dst)
+        return false
+    }
+    return true
+}
 
 // Move a file.
-pub fn move: (src: &str, dst: &str) :bool { return pal_fs_move(src dst) }
+pub fn move: (src :&str, dst :&str) :bool {
+    if !sbx::permit_or_error(src) { return false }
+    if !sbx::permit_or_error(dst) { return false }
+    if host::sys_rename(src dst) != 0 {
+        host::fail_errno("could not move the file")
+        return false
+    }
+    return true
+}
 
 // Change the mode of a path. `mode` is an octal string, as in chmod(1).
-pub fn chmod: (path: &str, mode: &str) :bool { return pal_fs_chmod(path mode) }
+pub fn chmod: (path :&str, mode :&str) :bool {
+    if !sbx::permit_or_error(path) { return false }
+    set value = host::octal(mode)
+    if host::sys_chmod(path value) != 0 {
+        host::fail_errno("could not change the mode")
+        return false
+    }
+    return true
+}
+
+// True when `path` names a directory.
+//
+// A path that opens with O_DIRECTORY is a directory; a path that does not
+// open at all is not one.
+fn is_directory: (path :&str) :bool {
+    set flags = host::o_rdonly() | host::o_directory()
+    set mode = 0 :i64
+    set descriptor = host::sys_open(path flags mode)
+    if descriptor < 0 { return false }
+    host::sys_close(descriptor)
+    return true
+}

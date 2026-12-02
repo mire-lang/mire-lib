@@ -7,6 +7,7 @@
 // after themselves, so a run leaves nothing behind.
 
 load mire::pal
+load mire::pal::host
 load mire::str
 load mire::vec
 
@@ -191,4 +192,140 @@ pub fn a_process_is_captured_without_a_shell: () :bool {
     // The argument arrives as one piece: a shell would have split it on the
     // space, and a caller that meant one argument would see two words.
     return str::len(output) > 0 && pal::proc::last_exit() == 0
+}
+
+// ── channels ─────────────────────────────────────────────────────────────────
+
+@[test]
+pub fn a_channel_carries_bytes: () :bool {
+    set channel = pal::channel::create()
+    if channel == 0 { return false }
+    set sent = pal::channel::send(channel "hello" 5)
+    set buffer = str::repeat("\0" 64) :str mut
+    set got = pal::channel::recv(channel buffer 5)
+    set text = str::substr(buffer 0 got)
+    pal::channel::close(channel)
+    return sent == 5 && got == 5 && text == "hello"
+}
+
+// ── digests ──────────────────────────────────────────────────────────────────
+
+@[test]
+pub fn sha256_of_the_empty_string_is_the_known_digest: () :bool {
+    set buffer = str::repeat("\0" 64) :str mut
+    if pal::hash::sha256("" 0 buffer 32) != 32 { return false }
+    // The digest of nothing at all, byte for byte.
+    return host::byte_at(buffer 0) == 227
+        && host::byte_at(buffer 1) == 176
+        && host::byte_at(buffer 2) == 196
+        && host::byte_at(buffer 3) == 66
+        && host::byte_at(buffer 31) == 85
+}
+
+@[test]
+pub fn sha512_of_the_empty_string_is_the_known_digest: () :bool {
+    set buffer = str::repeat("\0" 128) :str mut
+    if pal::hash::sha512("" 0 buffer 64) != 64 { return false }
+    return host::byte_at(buffer 0) == 207
+        && host::byte_at(buffer 1) == 131
+        && host::byte_at(buffer 2) == 225
+        && host::byte_at(buffer 3) == 53
+        && host::byte_at(buffer 63) == 62
+}
+
+// ── keys ─────────────────────────────────────────────────────────────────────
+
+@[test]
+pub fn a_signature_verifies_against_its_public_key: () :bool {
+    set secret = pal::secret::create(pal::secret::ed25519())
+    if secret == 0 { return false }
+    set public = pal::secret::public_key(secret)
+    if public == 0 {
+        pal::secret::close(secret)
+        return false
+    }
+    set signature = str::repeat("\0" 128) :str mut
+    set signed = pal::secret::sign(secret "the message" 11 signature 64)
+    set verified = pal::pubkey::verify(public "the message" 11 signature signed)
+    pal::pubkey::close(public)
+    pal::secret::close(secret)
+    return signed == 64 && verified
+}
+
+@[test]
+pub fn a_signature_does_not_verify_against_another_message: () :bool {
+    set secret = pal::secret::create(pal::secret::ed25519())
+    if secret == 0 { return false }
+    set public = pal::secret::public_key(secret)
+    set signature = str::repeat("\0" 128) :str mut
+    set signed = pal::secret::sign(secret "the message" 11 signature 64)
+    set verified = pal::pubkey::verify(public "another message" 14 signature signed)
+    pal::pubkey::close(public)
+    pal::secret::close(secret)
+    return !verified
+}
+
+@[test]
+pub fn the_public_key_is_thirty_two_bytes: () :bool {
+    set secret = pal::secret::create(pal::secret::ed25519())
+    if secret == 0 { return false }
+    set public = pal::secret::public_key(secret)
+    set buffer = str::repeat("\0" 64) :str mut
+    set total = pal::pubkey::bytes(public buffer 32)
+    pal::pubkey::close(public)
+    pal::secret::close(secret)
+    return total == 32
+}
+
+// ── sockets ──────────────────────────────────────────────────────────────────
+
+@[test]
+pub fn a_tcp_listener_accepts_a_connection: () :bool {
+    set listener = pal::listener::bind(45999 :u16 pal::listener::tcp())
+    if listener == 0 { return false }
+    set client = pal::socket::connect("127.0.0.1" 45999 :u16 pal::socket::tcp())
+    if client == 0 {
+        pal::listener::close(listener)
+        return false
+    }
+    set server = pal::listener::accept(listener)
+    if server == 0 {
+        pal::socket::close(client)
+        pal::listener::close(listener)
+        return false
+    }
+    set sent = pal::socket::send(client "ping" 4)
+    set buffer = str::repeat("\0" 64) :str mut
+    set got = pal::socket::recv(server buffer 4)
+    set text = str::substr(buffer 0 got)
+    pal::socket::close(server)
+    pal::socket::close(client)
+    pal::listener::close(listener)
+    return sent == 4 && got == 4 && text == "ping"
+}
+
+@[test]
+pub fn a_unix_listener_accepts_a_connection: () :bool {
+    set path = "/tmp/opencode/mire-pal-unix.sock"
+    set listener = pal::unix::bind(path pal::unix::stream())
+    if listener == 0 { return false }
+    set client = pal::unix::connect(path pal::unix::stream())
+    if client == 0 {
+        pal::listener::close(listener)
+        return false
+    }
+    set server = pal::listener::accept(listener)
+    if server == 0 {
+        pal::socket::close(client)
+        pal::listener::close(listener)
+        return false
+    }
+    set sent = pal::socket::send(client "pong" 4)
+    set buffer = str::repeat("\0" 64) :str mut
+    set got = pal::socket::recv(server buffer 4)
+    set text = str::substr(buffer 0 got)
+    pal::socket::close(server)
+    pal::socket::close(client)
+    pal::listener::close(listener)
+    return sent == 4 && got == 4 && text == "pong"
 }

@@ -1,58 +1,370 @@
-// Processes - Mire native bindings.
+// Processes - the platform layer, in Mire.
 //
-// Process spawn is argv-based and never goes through a shell: the command is
-// the first argv entry and the rest are the arguments, so there is no shell
-// interpolation to inject through.
-//
-// A background job is started, polled and then collected:
+// A process is started from an argument vector and never through a shell:
+// the command is the first entry and the rest are its arguments, so nothing
+// in an argument can be reinterpreted as shell syntax.
 //
 //   set job = pal::proc::start("mire" args)
 //   if pal::proc::poll(job) == 1 { set output = pal::proc::take(job) }
 //
-// `args` is a vector of strings, as built by `mire::vec`. The runtime turns it
-// into the argument vector of the child, so the command and every argument
-// reach the child as separate strings.
+// The output of a child is collected while it runs, so a child that writes
+// more than the pipe holds does not block on its own output.
 
 module proc
 
-// The working directory of a child is subject to the sandbox, so the controls
-// over it come along.
+load mire::str
+load mire::vec
+load mire::pal::host
 load mire::pal::sbx
 
-extern fn rt_proc_capture_argv2: (cmd: &str, args: vec[str], cwd: &str, merge: i64) :str lib "pal"
-extern fn rt_proc_last_exit: () :i64 lib "pal"
-extern fn rt_proc_start_argv2: (cmd: &str, args: vec[str], cwd: &str, merge: i64) :i64 lib "pal"
-extern fn rt_proc_poll: (id: i64) :i64 lib "pal"
-extern fn rt_proc_take: (id: i64) :str lib "pal"
-extern fn rt_proc_cancel: (id: i64) lib "pal"
+// The exit status of the last process the platform layer waited for.
+//
+// It is process-wide rather than per-thread: Mire has no thread-local
+// storage, and a program that reaches the platform layer through Mire cannot
+// start a thread of its own anyway.
+set last_exit_code = 0 mut
+
+// The layout of the block a process handle stands for:
+//
+//   0  the pid of the child
+//   1  the descriptor of the pipe that carries the child's output
+//   2  the exit status of the child
+//   3  the state of the handle: 0 running, 1 finished, 2 taken
+//   4  the buffer that holds the output collected so far
+//   5  the number of bytes in that buffer
+//   6  the capacity of that buffer
+
+// The states a process handle can be in.
+fn state_running: () :i64 { return 0 }
+fn state_finished: () :i64 { return 1 }
+fn state_taken: () :i64 { return 2 }
+
+// The exit status of a child that could not be started.
+fn status_not_started: () :i64 { return 127 }
+
+// The exit status of a child whose working directory was unusable.
+fn status_bad_directory: () :i64 { return 126 }
+
+// The number of bytes read from the child at a time.
+fn chunk_size: () :i64 { return 4096 }
+
+// The answer of a wait that found the child still running.
+//
+// The exit status of a child can be zero, so the wait says "still running"
+// with a number of its own rather than with the zero the status would have.
+fn wait_running: () :i64 { return 0 - 2 }
+
+// Exit status of the last process the platform layer waited for: the child's
+// own code, 127 when the process could not be spawned and 126 when the
+// working directory was unusable.
+pub fn last_exit: () :i64 { return last_exit_code }
 
 // Run `cmd` with `args` and capture its output. Blocks until the child is
 // done; the exit status is left for `last_exit`.
-pub fn capture: (cmd: &str, args: vec[str]) :str { return rt_proc_capture_argv2(cmd args "" 1) }
+pub fn capture: (cmd :&str, args :vec[str]) :str {
+    return capture_in(cmd args "")
+}
 
 // Run `cmd` with `args` from `cwd`. An empty `cwd` keeps the current one.
-pub fn capture_in: (cmd: &str, args: vec[str], cwd: &str) :str { return rt_proc_capture_argv2(cmd args cwd 1) }
-
-// Exit status of the last captured process: the child's own code, 127 when
-// the process could not be spawned and 126 when the working directory was
-// unusable.
-pub fn last_exit: () :i64 { return rt_proc_last_exit() }
+pub fn capture_in: (cmd :&str, args :vec[str], cwd :&str) :str {
+    set job = start_in(cmd args cwd)
+    if job == 0 { return "" }
+    return collect(job)
+}
 
 // Start `cmd` with `args` in the background. Returns a job handle, or 0 when
 // the process could not be started.
-pub fn start: (cmd: &str, args: vec[str]) :i64 { return rt_proc_start_argv2(cmd args "" 1) }
+pub fn start: (cmd :&str, args :vec[str]) :i64 {
+    return start_in(cmd args "")
+}
 
 // Start `cmd` with `args` in the background, running in `cwd`. An empty `cwd`
 // keeps the current one.
-pub fn start_in: (cmd: &str, args: vec[str], cwd: &str) :i64 { return rt_proc_start_argv2(cmd args cwd 1) }
+pub fn start_in: (cmd :&str, args :vec[str], cwd :&str) :i64 {
+    if cmd == "" {
+        set last_exit_code = status_not_started()
+        return 0
+    }
+    // The working directory of the child is a path the program reaches, so
+    // the sandbox has a say in it.
+    if cwd != "" && !sbx::permit(cwd) {
+        set last_exit_code = status_not_started()
+        return 0
+    }
+
+    set table = build_argv(cmd args)
+    if table == 0 {
+        set last_exit_code = status_not_started()
+        return 0
+    }
+
+    // The pipe carries the output of the child. It is created before the
+    // fork, so both ends are known on both sides.
+    set ends = host::block(2)
+    if ends == 0 {
+        host::release(table)
+        set last_exit_code = status_not_started()
+        return 0
+    }
+    if host::sys_pipe(ends) != 0 {
+        host::release(ends)
+        host::release(table)
+        set last_exit_code = status_not_started()
+        return 0
+    }
+    set read_end = host::load_u32(ends)
+    set write_end = host::load_u32(host::advance(ends 4))
+
+    set pid = host::sys_fork()
+    if pid < 0 {
+        host::sys_close(read_end)
+        host::sys_close(write_end)
+        host::release(ends)
+        host::release(table)
+        set last_exit_code = status_not_started()
+        return 0
+    }
+
+    if pid == 0 {
+        // The child. Only the calls the C library documents as safe after a
+        // fork are made here: the child must not touch the allocator of the
+        // parent, because the lock that guards it may be held by a thread
+        // that does not exist in the child.
+        if cwd != "" {
+            if host::sys_chdir(cwd) != 0 { host::sys_exit_now(status_bad_directory()) }
+        }
+        host::sys_close(read_end)
+        host::sys_dup2(write_end 1)
+        // The error stream goes into the same pipe, so the output of a
+        // capture holds everything the child said.
+        host::sys_dup2(write_end 2)
+        host::sys_close(write_end)
+        host::sys_execvp(cmd table)
+        host::sys_exit_now(status_not_started())
+    }
+
+    // The parent keeps the read end and lets go of the write end, so the
+    // child sees the pipe close when it ends.
+    host::sys_close(write_end)
+    host::release(ends)
+
+    set handle = host::handle_block(host::kind_proc() 8)
+    if handle == 0 {
+        host::sys_close(read_end)
+        host::release(table)
+        set last_exit_code = status_not_started()
+        return 0
+    }
+    host::set_payload_u64(handle 0 pid)
+    host::set_payload_u64(handle 1 read_end)
+    host::set_payload_u64(handle 2 0)
+    host::set_payload_u64(handle 3 state_running())
+    set buffer = host::allocate(chunk_size())
+    set address = (buffer :i64)
+    host::set_payload_u64(handle 4 address)
+    host::set_payload_u64(handle 5 0)
+    host::set_payload_u64(handle 6 chunk_size())
+    // The table belongs to the child now: the child reads it as its argument
+    // vector, and the parent has no use for it.
+    return (handle :i64)
+}
 
 // 1 when the job has finished and its output is ready, 0 while it is still
 // running, -1 when the handle is unknown.
-pub fn poll: (id: i64) :i64 { return rt_proc_poll(id) }
+//
+// The wait is short: a poll is asked in a loop, and a child that is still
+// running should not hold the program for long. The wait ends early when
+// the child writes something or closes its output, so a program that polls
+// a child that talks does not wait for the whole time.
+pub fn poll: (id :i64) :i64 {
+    set handle = host::typed_handle(id host::kind_proc())
+    if handle == 0 { return 0 - 1 }
+    if host::payload_u64(handle 3) != state_running() { return 1 }
+
+    // Whatever the child has written so far is taken out of the pipe, so a
+    // child that writes more than the pipe holds keeps going.
+    drain(handle false)
+
+    set status = wait_for(handle 1)
+    if status != wait_running() {
+        host::set_payload_u64(handle 2 status)
+        host::set_payload_u64(handle 3 state_finished())
+        return 1
+    }
+
+    // The child is still running. The wait for its output keeps the program
+    // from asking again and again without giving the child the time it
+    // needs to end.
+    set output = host::payload_u64(handle 1)
+    if output >= 0 {
+        set events = host::wait_events(output 20)
+        // The end of the pipe means the child closed its side. The kernel
+        // needs a moment to finish with it, so the wait is asked once more
+        // after a short pause.
+        if (events & host::event_hangup()) != 0 { host::sleep_ms(1) }
+    }
+
+    drain(handle false)
+
+    set ended = wait_for(handle 1)
+    if ended != wait_running() {
+        host::set_payload_u64(handle 2 ended)
+        host::set_payload_u64(handle 3 state_finished())
+        return 1
+    }
+    return 0
+}
 
 // Collect the output of a finished job and release it. The exit status of the
 // child is left for `last_exit`.
-pub fn take: (id: i64) :str { return rt_proc_take(id) }
+pub fn take: (id :i64) :str {
+    set handle = host::typed_handle(id host::kind_proc())
+    if handle == 0 { return "" }
+    if host::payload_u64(handle 3) != state_finished() { return "" }
+    set output = output_of(handle)
+    set last_exit_code = host::payload_u64(handle 2)
+    release_process(handle)
+    return output
+}
 
 // Stop a running job and release it. The child is terminated.
-pub fn cancel: (id: i64) { rt_proc_cancel(id) }
+pub fn cancel: (id :i64) {
+    set handle = host::typed_handle(id host::kind_proc())
+    if handle == 0 { return }
+    if host::payload_u64(handle 3) == state_running() {
+        host::sys_kill(host::payload_u64(handle 0) 15)
+        set status = wait_for(handle 0)
+        host::set_payload_u64(handle 2 status)
+    }
+    set last_exit_code = host::payload_u64(handle 2)
+    release_process(handle)
+}
+
+// The internals ──────────────────────────────────────────────────────────
+
+// Read the output of a running child until it ends, and return it.
+fn collect: (id :i64) :str {
+    set handle = host::typed_handle(id host::kind_proc())
+    if handle == 0 { return "" }
+    // The pipe is read to its end first: the child cannot end while its
+    // output is still queued, so the read has to run to the end before the
+    // wait.
+    drain(handle true)
+    set status = wait_for(handle 0)
+    host::set_payload_u64(handle 2 status)
+    host::set_payload_u64(handle 3 state_finished())
+    set output = output_of(handle)
+    set last_exit_code = status
+    release_process(handle)
+    return output
+}
+
+// Read what the child has written.
+//
+// The `until_end` flag says whether the read waits for the end of the pipe.
+// A capture waits, because the child cannot end while its output is still
+// queued; a poll does not, because the program keeps its turn while the
+// child runs.
+fn drain: (handle :ptr, until_end :bool) {
+    set output = host::payload_u64(handle 1)
+    if output < 0 { return }
+    while true {
+        if !until_end {
+            set ready = host::wait_readable(output 0)
+            if ready <= 0 { return }
+        }
+        set length = host::payload_u64(handle 5)
+        if !reserve(handle length + chunk_size()) { return }
+        set buffer = host::pointer(host::payload_u64(handle 4))
+        set received = host::sys_read(output host::advance(buffer length) chunk_size())
+        if received <= 0 { return }
+        host::set_payload_u64(handle 5 length + received)
+    }
+}
+
+// Wait for the child to end and return its status.
+//
+// The `options` are the ones of the C library: zero waits, and the flag
+// that says "do not block" lets a poll ask without waiting.
+fn wait_for: (handle :ptr, options :i64) :i64 {
+    set pid = host::payload_u64(handle 0)
+    set status = host::block(1)
+    if status == 0 { return 0 - 1 }
+    set result = host::sys_waitpid(pid status options)
+    if result == 0 {
+        // The child is still running.
+        host::release(status)
+        return wait_running()
+    }
+    if result < 0 {
+        host::release(status)
+        return 0 - 1
+    }
+    // The status of a child is a word: the exit code is in its second half
+    // and the signal that ended it in its first half.
+    set word = host::load_u32(status)
+    host::release(status)
+    if (word & 127) == 0 { return (word >> 8) & 255 }
+    // The child was ended by a signal: the status the shell would report is
+    // the signal number plus 128.
+    return 128 + (word & 127)
+}
+
+// Make room in the output buffer of a process.
+fn reserve: (handle :ptr, needed :i64) :bool {
+    set capacity = host::payload_u64(handle 6)
+    if capacity >= needed { return true }
+    set grown = capacity * 2 mut
+    if grown < needed { set grown = needed }
+    set buffer = host::grow(host::pointer(host::payload_u64(handle 4)) grown)
+    if buffer == 0 { return false }
+    set address = (buffer :i64)
+    host::set_payload_u64(handle 4 address)
+    host::set_payload_u64(handle 6 grown)
+    return true
+}
+
+// The output collected so far, as a managed string.
+fn output_of: (handle :ptr) :str {
+    set length = host::payload_u64(handle 5)
+    if length <= 0 { return "" }
+    set buffer = host::pointer(host::payload_u64(handle 4))
+    return host::from_slice(buffer length)
+}
+
+// Let go of a process: its pipe, its buffer and its handle.
+fn release_process: (handle :ptr) {
+    set output = host::payload_u64(handle 1)
+    if output >= 0 { host::sys_close(output) }
+    host::set_payload_u64(handle 1 0 - 1)
+    set buffer = host::pointer(host::payload_u64(handle 4))
+    if buffer != 0 { host::release(buffer) }
+    host::set_payload_u64(handle 4 0)
+    host::set_payload_u64(handle 3 state_taken())
+    host::release_handle(handle)
+}
+
+// The argument vector of a child: the command, the arguments and the end of
+// the list.
+//
+// The vector is a list of addresses, and every address points at a string
+// the C library can read: the command and the arguments are managed strings,
+// and a managed string ends in a zero byte.
+fn build_argv: (cmd :&str, args :vec[str]) :ptr {
+    set count = vec::len(args)
+    set slots = count + 2
+    set table = host::allocate(slots * 8)
+    if table == 0 { return host::null_ptr() }
+    set entries = table mut
+    set command = (cmd :ptr)
+    set entries[0] = (command :i64)
+    set source = (args :ptr)
+    set index = 0 :i64 mut
+    while index < count {
+        set argument = source[index + 1]
+        set entries[index + 1] = argument
+        set index += 1
+    }
+    set entries[count + 1] = 0
+    return table
+}

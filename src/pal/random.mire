@@ -1,4 +1,7 @@
-// Random bytes - Mire native bindings.
+// Random bytes - the platform layer, in Mire.
+//
+// The bytes come from the kernel's random source, which is the same source
+// the C library draws from when it is asked for random bytes.
 //
 // The buffer has to be big enough for the bytes that are requested:
 //
@@ -7,7 +10,43 @@
 
 module random
 
-extern fn pal_random_fill: (buf: &mut str, length: i64) :bool lib "pal"
+load mire::pal::host
+
+// The path of the random source of the kernel, for the machines whose
+// kernel does not have the call the platform layer asks for.
+fn source_path: () :str { return "/dev/urandom" }
 
 // Fill `buf` with random bytes. Returns false when the source failed.
-pub fn fill: (buf: &mut str, length: i64) :bool { return pal_random_fill(buf length) }
+pub fn fill: (buf :&mut str, length :i64) :bool {
+    if length <= 0 { return false }
+    set base = (buf :ptr)
+    if base == 0 { return false }
+    set total = 0 :i64 mut
+    while total < length {
+        set received = host::sys_getrandom(host::advance(base total) length - total 0)
+        if received <= 0 {
+            // A kernel without the call still has the device.
+            if !fill_from_device(base length) { return false }
+            return true
+        }
+        set total += received
+    }
+    return true
+}
+
+// Fill the whole buffer from the random device.
+fn fill_from_device: (base :ptr, length :i64) :bool {
+    set descriptor = host::sys_open(source_path() 0 0)
+    if descriptor < 0 { return false }
+    set total = 0 :i64 mut
+    while total < length {
+        set received = host::sys_read(descriptor host::advance(base total) length - total)
+        if received <= 0 {
+            host::sys_close(descriptor)
+            return false
+        }
+        set total += received
+    }
+    host::sys_close(descriptor)
+    return true
+}

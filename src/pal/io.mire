@@ -1,11 +1,20 @@
-// Diagnostics output - Mire native bindings.
+// Diagnostics output - the platform layer, in Mire.
 //
 // The channel the runtime uses for its own diagnostics: a message that goes
 // here is meant to be read by whoever runs the program, not by the program.
 
 module io
 
-extern fn pal_io_print_err: (msg: &str) lib "pal"
+load mire::str
+load mire::pal::host
+
+// The descriptor of the diagnostic stream.
+fn diagnostic: () :i64 { return 2 }
 
 // Write a diagnostic message to standard error.
-pub fn print_err: (msg: &str) { pal_io_print_err(msg) }
+pub fn print_err: (msg :&str) {
+    set length = str::len(msg)
+    if length <= 0 { return }
+    set base = (msg :ptr)
+    host::sys_write(diagnostic() base length)
+}

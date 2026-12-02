@@ -1,7 +1,67 @@
-// Public keys - Mire native bindings.
+// Public keys - the platform layer, in Mire.
 //
-// The public key handle is a typed structure that the extern ABI cannot carry,
-// so the handle-based calls are not reachable from here yet. See `secret` for
-// the same gap on the private side.
+// A public key is the half of a key pair that verifies and is safe to
+// publish. The handle is opaque: it is neither the key nor a file
+// descriptor, and its numeric value says nothing about the key.
+//
+// The verification is the one of the cryptography library of the system, and
+// the platform layer only says which algorithm it wants.
 
 module pubkey
+
+load mire::str
+load mire::pal::host
+
+// The size of the public key of an ed25519 key pair.
+fn public_bytes: () :i64 { return 32 }
+
+// The size of a signature.
+fn signature_bytes: () :i64 { return 64 }
+
+// The cryptography library of the system.
+extern fn sodium_init: () :i32 lib "c"
+extern fn crypto_sign_verify_detached: (signature :ptr, message :ptr, message_length :i64, public_key :ptr) :i32 lib "c"
+
+// Whether a signature is this key's signature over this message.
+//
+// The signature is the raw one the signing produces, and it has to be
+// exactly as long as the algorithm says.
+pub fn verify: (pubkey :i64, message :&str, length :i64, signature :&str, signature_length :i64) :bool {
+    set handle = host::typed_handle(pubkey host::kind_pubkey())
+    if handle == 0 { return false }
+    if length < 0 { return false }
+    if signature_length != signature_bytes() { return false }
+    set text = (message :ptr)
+    if text == 0 { return false }
+    set signed = (signature :ptr)
+    if signed == 0 { return false }
+    set key = host::pointer(host::payload_u64(handle 0))
+    if key == 0 { return false }
+    if sodium_init() < 0 { return false }
+    return crypto_sign_verify_detached(signed text length key) == 0
+}
+
+// The raw bytes of the public key, written into `buffer`.
+//
+// The bytes are the ones a signature is checked against, and a program that
+// publishes them publishes the key.
+pub fn bytes: (pubkey :i64, buffer :&mut str, capacity :i64) :i64 {
+    set handle = host::typed_handle(pubkey host::kind_pubkey())
+    if handle == 0 { return 0 - 1 }
+    if capacity < public_bytes() { return 0 - 1 }
+    set out = (buffer :ptr)
+    if out == 0 { return 0 - 1 }
+    set key = host::pointer(host::payload_u64(handle 0))
+    if key == 0 { return 0 - 1 }
+    host::copy_bytes(out key public_bytes())
+    return public_bytes()
+}
+
+// Close a public key.
+pub fn close: (pubkey :i64) {
+    set handle = host::typed_handle(pubkey host::kind_pubkey())
+    if handle == 0 { return }
+    set key = host::pointer(host::payload_u64(handle 0))
+    if key != 0 { host::release(key) }
+    host::release_handle(handle)
+}

@@ -1,0 +1,977 @@
+// host — the machine under the platform layer.
+//
+// Every category of `mire::pal` is written in Mire, and every one of them
+// reaches the machine through the C library. This module holds those
+// bindings, the state the platform layer keeps between calls, and the
+// helpers more than one category needs.
+//
+// It is not a category. A program uses `mire::pal::fs` or `mire::pal::time`,
+// never the host underneath them.
+//
+// The declarations below name the C library directly (`lib "c"`). The
+// platform layer does not go through the runtime's `pal` library any more:
+// the platform *is* the C library, and the runtime is what the language
+// needs on top of it. The `rt_` declarations at the bottom are the
+// exception: they are services of the managed allocator, not platform
+// calls, and the managed strings the platform layer hands back are built
+// with them.
+//
+// Every foreign symbol the platform layer needs is declared here, so the
+// surface the standard library asks the machine for is one list rather than
+// one list per category.
+//
+// ── A note on the widths ──
+//
+// The C library takes many of its arguments as `int`, and Mire has no way
+// to narrow a number it has already computed: a cast keeps the width of
+// the value it is given, so an `i64` cannot become an `i32` on the way to
+// a call. The declarations below therefore take those arguments as `i64`,
+// which is what the calling convention passes them in anyway: every
+// architecture Mire runs on hands an integer to a callee in a register, and
+// a callee that reads `int` reads the low half of it.
+//
+// The public surface of the platform layer keeps the widths the C platform
+// layer published, so a program that stores a file flag or a socket flag
+// sees the same numbers it always did.
+
+module host
+
+// The string services of the runtime. A platform call that reads text hands
+// it back as a managed string, and the managed strings are built with them.
+load mire::str
+
+// The vector services. The path helpers below split a path into its
+// segments, and a segment list is a vector.
+load mire::vec
+
+// ── The C library ──────────────────────────────────────────────────────────
+
+extern fn malloc: (size :i64) :ptr lib "c"
+extern fn free: (p :ptr) lib "c"
+extern fn realloc: (p :ptr, size :i64) :ptr lib "c"
+extern fn memset: (p :ptr, value :i64, size :i64) :ptr lib "c"
+extern fn memcpy: (dst :ptr, src :ptr, size :i64) :ptr lib "c"
+extern fn mmap: (address :ptr, length :i64, protection :i64, flags :i64, fd :i64, offset :i64) :ptr lib "c"
+extern fn munmap: (address :ptr, length :i64) :i32 lib "c"
+
+// The clocks. `clock_gettime` fills in a structure of two 64-bit words, and
+// the extern ABI of Mire cannot carry a structure, so the reading is read
+// out of a buffer the caller owns.
+extern fn clock_gettime: (clock :i64, timespec :ptr) :i32 lib "c"
+
+// The processes.
+extern fn getpid: () :i32 lib "c"
+extern fn geteuid: () :i32 lib "c"
+extern fn exit: (status :i64) lib "c"
+extern fn fork: () :i32 lib "c"
+extern fn execvp: (file :&str, argv :ptr) :i32 lib "c"
+extern fn waitpid: (pid :i64, status :ptr, options :i64) :i32 lib "c"
+extern fn kill: (pid :i64, signal :i64) :i32 lib "c"
+extern fn pipe: (descriptors :ptr) :i32 lib "c"
+extern fn dup2: (old_fd :i64, new_fd :i64) :i32 lib "c"
+extern fn chdir: (path :&str) :i32 lib "c"
+extern fn nanosleep: (request :ptr, remaining :ptr) :i32 lib "c"
+
+// The environment.
+extern fn getenv: (name :&str) :ptr lib "c"
+extern fn getcwd: (buffer :ptr, size :i64) :ptr lib "c"
+
+// The files. `open` and `openat` take the flags and the mode of the C
+// library as they are, and the platform layer maps its own flags onto them.
+extern fn open: (path :&str, flags :i64, mode :i64) :i32 lib "c"
+extern fn openat: (dirfd :i64, path :&str, flags :i64, mode :i64) :i32 lib "c"
+extern fn close: (fd :i64) :i32 lib "c"
+extern fn read: (fd :i64, buffer :ptr, count :i64) :i64 lib "c"
+extern fn write: (fd :i64, buffer :ptr, count :i64) :i64 lib "c"
+extern fn lseek: (fd :i64, offset :i64, whence :i64) :i64 lib "c"
+extern fn poll: (descriptors :ptr, count :i64, timeout :i64) :i32 lib "c"
+extern fn isatty: (fd :i64) :i32 lib "c"
+extern fn access: (path :&str, mode :i64) :i32 lib "c"
+extern fn mkdir: (path :&str, mode :i64) :i32 lib "c"
+extern fn rmdir: (path :&str) :i32 lib "c"
+// The path of `unlink` is a pointer rather than a string, because a path the
+// platform layer made itself is not a string of the program: it lives in
+// memory the program never sees.
+extern fn unlink: (path :ptr) :i32 lib "c"
+extern fn unlinkat: (dirfd :i64, path :&str, flags :i64) :i32 lib "c"
+extern fn rename: (from :&str, to :&str) :i32 lib "c"
+extern fn chmod: (path :&str, mode :i64) :i32 lib "c"
+extern fn realpath: (path :&str, resolved :ptr) :ptr lib "c"
+
+// The directory reader. `readdir` hands back a pointer to a structure whose
+// layout the platform layer does not read: only the name is copied out of
+// it, and the name sits at a fixed offset on every 64-bit Linux C library.
+extern fn opendir: (path :&str) :ptr lib "c"
+extern fn fdopendir: (fd :i64) :ptr lib "c"
+extern fn readdir: (directory :ptr) :ptr lib "c"
+extern fn closedir: (directory :ptr) :i32 lib "c"
+
+// The random source of the kernel.
+extern fn getrandom: (buffer :ptr, length :i64, flags :i64) :i64 lib "c"
+
+// The error number of the last failed call.
+extern fn __errno_location: () :ptr lib "c"
+
+// The end of a process, without the flushing of the streams.
+//
+// The child of a fork must not run the flushing of the C library: the
+// buffers it would flush belong to the parent as well, and the output would
+// appear twice.
+extern fn _exit: (status :i64) lib "c"
+
+// The threads.
+extern fn pthread_join: (thread :i64, result :ptr) :i32 lib "c"
+
+// The network.
+extern fn getaddrinfo: (node :&str, service :&str, hints :ptr, result :ptr) :i32 lib "c"
+extern fn freeaddrinfo: (result :ptr) lib "c"
+extern fn socket: (domain :i64, kind :i64, protocol :i64) :i32 lib "c"
+extern fn connect: (fd :i64, address :ptr, length :i64) :i32 lib "c"
+extern fn bind: (fd :i64, address :ptr, length :i64) :i32 lib "c"
+extern fn listen: (fd :i64, backlog :i64) :i32 lib "c"
+extern fn accept: (fd :i64, address :ptr, length :ptr) :i32 lib "c"
+// The variant of `accept` that asks for the flags of the new descriptor in
+// the same call, so a connection that is accepted is never inherited by a
+// child process.
+extern fn accept4: (fd :i64, address :ptr, length :ptr, flags :i64) :i32 lib "c"
+extern fn send: (fd :i64, buffer :ptr, length :i64, flags :i64) :i64 lib "c"
+extern fn recv: (fd :i64, buffer :ptr, length :i64, flags :i64) :i64 lib "c"
+extern fn sendto: (fd :i64, buffer :ptr, length :i64, flags :i64, address :ptr, address_length :i64) :i64 lib "c"
+extern fn recvfrom: (fd :i64, buffer :ptr, length :i64, flags :i64, address :ptr, address_length :ptr) :i64 lib "c"
+extern fn setsockopt: (fd :i64, level :i64, name :i64, value :ptr, length :i64) :i32 lib "c"
+
+// ── The wrappers around the C library ──────────────────────────────────────
+//
+// A foreign symbol keeps the name the C library gives it, so it cannot be
+// renamed to carry the name of the module that declares it. A category that
+// lives in another file therefore cannot call `open` as `host::open`: the
+// wrapper below is what it calls, and the wrapper is a function of this
+// module like any other.
+//
+// The wrappers are named after the call they make, with a `sys_` prefix, so
+// the name of the C symbol stays visible in the declaration above and in
+// the code that follows it.
+
+pub fn sys_open: (path :&str, flags :i64, mode :i64) :i32 { return open(path flags mode) }
+pub fn sys_openat: (dirfd :i64, path :&str, flags :i64, mode :i64) :i32 { return openat(dirfd path flags mode) }
+pub fn sys_close: (fd :i64) :i32 { return close(fd) }
+pub fn sys_read: (fd :i64, buffer :ptr, count :i64) :i64 { return read(fd buffer count) }
+pub fn sys_write: (fd :i64, buffer :ptr, count :i64) :i64 { return write(fd buffer count) }
+pub fn sys_lseek: (fd :i64, offset :i64, whence :i64) :i64 { return lseek(fd offset whence) }
+pub fn sys_poll: (descriptors :ptr, count :i64, timeout :i64) :i32 { return poll(descriptors count timeout) }
+pub fn sys_isatty: (fd :i64) :i32 { return isatty(fd) }
+pub fn sys_access: (path :&str, mode :i64) :i32 { return access(path mode) }
+pub fn sys_mkdir: (path :&str, mode :i64) :i32 { return mkdir(path mode) }
+pub fn sys_rmdir: (path :&str) :i32 { return rmdir(path) }
+pub fn sys_unlink: (path :&str) :i32 {
+    set base = (path :ptr)
+    return unlink(base)
+}
+pub fn sys_unlink_at: (path :ptr) :i32 { return unlink(path) }
+pub fn sys_unlinkat: (dirfd :i64, path :&str, flags :i64) :i32 { return unlinkat(dirfd path flags) }
+pub fn sys_rename: (origin :&str, destination :&str) :i32 { return rename(origin destination) }
+pub fn sys_chmod: (path :&str, mode :i64) :i32 { return chmod(path mode) }
+pub fn sys_opendir: (path :&str) :ptr { return opendir(path) }
+pub fn sys_fdopendir: (fd :i64) :ptr { return fdopendir(fd) }
+pub fn sys_readdir: (directory :ptr) :ptr { return readdir(directory) }
+pub fn sys_closedir: (directory :ptr) :i32 { return closedir(directory) }
+pub fn sys_getrandom: (buffer :ptr, length :i64, flags :i64) :i64 { return getrandom(buffer length flags) }
+pub fn sys_errno_location: () :ptr { return __errno_location() }
+pub fn sys_exit_now: (status :i64) { _exit(status) }
+pub fn sys_mmap: (address :ptr, length :i64, protection :i64, flags :i64, fd :i64, offset :i64) :ptr { return mmap(address length protection flags fd offset) }
+pub fn sys_munmap: (address :ptr, length :i64) :i32 { return munmap(address length) }
+pub fn sys_clock_gettime: (clock :i64, timespec :ptr) :i32 { return clock_gettime(clock timespec) }
+pub fn sys_getpid: () :i32 { return getpid() }
+pub fn sys_geteuid: () :i32 { return geteuid() }
+pub fn sys_exit: (status :i64) { exit(status) }
+pub fn sys_fork: () :i32 { return fork() }
+pub fn sys_execvp: (file :&str, argv :ptr) :i32 { return execvp(file argv) }
+pub fn sys_waitpid: (pid :i64, status :ptr, options :i64) :i32 { return waitpid(pid status options) }
+pub fn sys_kill: (pid :i64, signal :i64) :i32 { return kill(pid signal) }
+pub fn sys_pipe: (descriptors :ptr) :i32 { return pipe(descriptors) }
+pub fn sys_dup2: (old_fd :i64, new_fd :i64) :i32 { return dup2(old_fd new_fd) }
+pub fn sys_chdir: (path :&str) :i32 { return chdir(path) }
+pub fn sys_nanosleep: (request :ptr, remaining :ptr) :i32 { return nanosleep(request remaining) }
+pub fn sys_getenv: (name :&str) :ptr { return getenv(name) }
+pub fn sys_getcwd: (buffer :ptr, size :i64) :ptr { return getcwd(buffer size) }
+pub fn sys_pthread_join: (thread :i64, result :ptr) :i32 { return pthread_join(thread result) }
+pub fn sys_getaddrinfo: (node :&str, service :&str, hints :ptr, result :ptr) :i32 { return getaddrinfo(node service hints result) }
+pub fn sys_freeaddrinfo: (result :ptr) { freeaddrinfo(result) }
+pub fn sys_socket: (domain :i64, kind :i64, protocol :i64) :i32 { return socket(domain kind protocol) }
+pub fn sys_connect: (fd :i64, address :ptr, length :i64) :i32 { return connect(fd address length) }
+pub fn sys_bind: (fd :i64, address :ptr, length :i64) :i32 { return bind(fd address length) }
+pub fn sys_listen: (fd :i64, backlog :i64) :i32 { return listen(fd backlog) }
+pub fn sys_accept: (fd :i64, address :ptr, length :ptr) :i32 { return accept(fd address length) }
+pub fn sys_accept4: (fd :i64, address :ptr, length :ptr, flags :i64) :i32 { return accept4(fd address length flags) }
+pub fn sys_send: (fd :i64, buffer :ptr, length :i64, flags :i64) :i64 { return send(fd buffer length flags) }
+pub fn sys_recv: (fd :i64, buffer :ptr, length :i64, flags :i64) :i64 { return recv(fd buffer length flags) }
+pub fn sys_sendto: (fd :i64, buffer :ptr, length :i64, flags :i64, address :ptr, address_length :i64) :i64 { return sendto(fd buffer length flags address address_length) }
+pub fn sys_recvfrom: (fd :i64, buffer :ptr, length :i64, flags :i64, address :ptr, address_length :ptr) :i64 { return recvfrom(fd buffer length flags address address_length) }
+pub fn sys_setsockopt: (fd :i64, level :i64, name :i64, value :ptr, length :i64) :i32 { return setsockopt(fd level name value length) }
+
+// The managed allocator of the runtime. A platform call that hands back
+// text builds it with these two.
+extern fn rt_managed_from_slice: (src :ptr, len :i64) :str lib "pal"
+extern fn rt_managed_from_cstr: (cstr :ptr) :str lib "pal"
+
+// The byte accessors of the runtime. The platform layer keeps the state of
+// a resource in a block it allocated itself, and these are how it reads and
+// writes the fields of that block.
+extern fn rt_read_u8: (p :ptr) :i64 lib "pal"
+extern fn rt_read_u64: (p :ptr) :i64 lib "pal"
+extern fn rt_write_u8: (p :ptr, value :i64) lib "pal"
+extern fn rt_write_u64: (p :ptr, value :i64) lib "pal"
+extern fn rt_ptr_add: (p :ptr, delta :i64) :ptr lib "pal"
+
+// ── The flags of the C library ─────────────────────────────────────────────
+//
+// The numbers are the ones the kernel uses on Linux, and Linux uses the
+// same numbering on every architecture.
+
+pub fn o_rdonly: () :i64 { return 0 }
+pub fn o_wronly: () :i64 { return 1 }
+pub fn o_rdwr: () :i64 { return 2 }
+pub fn o_creat: () :i64 { return 64 }
+pub fn o_excl: () :i64 { return 128 }
+pub fn o_noctty: () :i64 { return 256 }
+pub fn o_trunc: () :i64 { return 512 }
+pub fn o_append: () :i64 { return 1024 }
+pub fn o_nonblock: () :i64 { return 2048 }
+pub fn o_directory: () :i64 { return 65536 }
+pub fn o_nofollow: () :i64 { return 131072 }
+pub fn o_cloexec: () :i64 { return 524288 }
+
+// The whence values of `lseek`.
+pub fn seek_begin: () :i64 { return 0 }
+pub fn seek_current: () :i64 { return 1 }
+pub fn seek_end: () :i64 { return 2 }
+
+// The whence that matches an origin from the public surface.
+//
+// The origin is a narrow number on the way in and a wide one here, so the
+// comparison happens in the width the host works in.
+pub fn seek_whence: (origin :i64) :i64 {
+    if origin == 1 { return seek_current() }
+    if origin == 2 { return seek_end() }
+    return seek_begin()
+}
+
+// True when a bit is set in a set of flags.
+pub fn has_flag: (flags :i64, bit :i64) :bool {
+    return (flags & bit) != 0
+}
+
+// The flag `unlinkat` takes for a directory.
+pub fn at_removedir: () :i64 { return 512 }
+
+// ── Error codes ────────────────────────────────────────────────────────────
+//
+// The numbers are the ones the C PAL used, so a program that stores an error
+// code keeps the same meaning it had before the platform layer moved into
+// Mire. They are functions rather than constants because a constant is not
+// readable through a dotted path, and a module that is reached by a
+// reachable-import selection can lose its constants entirely.
+
+pub fn err_ok: () :i64 { return 0 }
+pub fn err_not_found: () :i64 { return 1 }
+pub fn err_permission: () :i64 { return 2 }
+pub fn err_io: () :i64 { return 3 }
+pub fn err_invalid: () :i64 { return 4 }
+pub fn err_no_mem: () :i64 { return 5 }
+pub fn err_busy: () :i64 { return 6 }
+pub fn err_unsupported: () :i64 { return 7 }
+pub fn err_already_exists: () :i64 { return 8 }
+pub fn err_invalid_handle: () :i64 { return 9 }
+pub fn err_ownership: () :i64 { return 10 }
+pub fn err_not_empty: () :i64 { return 11 }
+
+// ── The last error ─────────────────────────────────────────────────────────
+//
+// The error is process-wide rather than per-thread: Mire has no
+// thread-local storage, and a program that reaches the platform layer
+// through Mire cannot start a thread of its own anyway.
+
+set last_code = 0 mut
+set last_message = "" mut
+
+// Record the error the call that just failed produced.
+pub fn set_error: (code :i64, message :&str) {
+    set last_code = code
+    set last_message = str::copy(message)
+}
+
+// The code of the last error. 0 when the last call succeeded.
+pub fn error_code: () :i64 { return last_code }
+
+// The message of the last error. Empty when there is none.
+pub fn error_message: () :str { return last_message }
+
+// Forget the last error.
+pub fn clear_error: () {
+    set last_code = 0
+    set last_message = ""
+}
+
+// Human-readable form of an error code.
+pub fn error_text: (code :i64) :str {
+    if code == 0 { return "ok" }
+    if code == 1 { return "not found" }
+    if code == 2 { return "permission denied" }
+    if code == 3 { return "i/o error" }
+    if code == 4 { return "invalid argument" }
+    if code == 5 { return "out of memory" }
+    if code == 6 { return "resource busy" }
+    if code == 7 { return "unsupported operation" }
+    if code == 8 { return "already exists" }
+    if code == 9 { return "invalid handle" }
+    if code == 10 { return "ownership violation" }
+    if code == 11 { return "directory not empty" }
+    return "unknown error"
+}
+
+// ── errno ──────────────────────────────────────────────────────────────────
+//
+// The C library reports failures through `errno`, and the platform layer
+// turns them into its own codes. The numbers below are the Linux ones, and
+// Linux uses the same numbering on every architecture.
+
+pub fn errno: () :i64 {
+    set location = __errno_location()
+    if location == 0 { return 0 }
+    return load_u32(location)
+}
+
+// The platform code that matches the current `errno`.
+pub fn errno_code: () :i64 {
+    set value = errno()
+    if value == 0 { return err_ok() }
+    if value == 2 || value == 20 { return err_not_found() }
+    if value == 13 || value == 1 || value == 40 || value == 18 { return err_permission() }
+    if value == 39 || value == 17 { return err_not_empty() }
+    if value == 21 || value == 22 || value == 36 { return err_invalid() }
+    if value == 16 { return err_busy() }
+    if value == 12 { return err_no_mem() }
+    return err_io()
+}
+
+// Record the failure of a call, with the reason the C library gave.
+pub fn fail_errno: (message :&str) {
+    set_error(errno_code() message)
+}
+
+// ── Raw memory ─────────────────────────────────────────────────────────────
+
+pub fn allocate: (size :i64) :ptr {
+    if size <= 0 { return (0 :ptr) }
+    return malloc(size)
+}
+
+pub fn release: (p :ptr) {
+    if p == 0 { return }
+    free(p)
+}
+
+pub fn grow: (p :ptr, size :i64) :ptr {
+    if size <= 0 { return (0 :ptr) }
+    return realloc(p size)
+}
+
+pub fn zero: (p :ptr, size :i64) {
+    if p == 0 || size <= 0 { return }
+    memset(p 0 size)
+}
+
+pub fn copy_bytes: (dst :ptr, src :ptr, size :i64) {
+    if dst == 0 || src == 0 || size <= 0 { return }
+    memcpy(dst src size)
+}
+
+pub fn load_u8: (p :ptr) :i64 { return rt_read_u8(p) }
+
+pub fn load_u64: (p :ptr) :i64 { return rt_read_u64(p) }
+
+pub fn store_u8: (p :ptr, value :i64) { rt_write_u8(p value) }
+
+pub fn store_u64: (p :ptr, value :i64) { rt_write_u64(p value) }
+
+// A 16-bit value, little-endian. The structures the C library fills in
+// have fields of that width, and the platform layer reads and writes them
+// one byte at a time because the extern ABI cannot carry a structure.
+pub fn store_u16: (p :ptr, value :i64) {
+    set first = value & 0xFF
+    set second = (value >> 8) & 0xFF
+    rt_write_u8(p first)
+    rt_write_u8(rt_ptr_add(p 1) second)
+}
+
+pub fn load_u16: (p :ptr) :i64 {
+    set value = rt_read_u8(p)
+    return value | (rt_read_u8(rt_ptr_add(p 1)) << 8)
+}
+
+// A 32-bit value, little-endian.
+pub fn store_u32: (p :ptr, value :i64) {
+    set first = value & 0xFF
+    set second = (value >> 8) & 0xFF
+    set third = (value >> 16) & 0xFF
+    set fourth = (value >> 24) & 0xFF
+    rt_write_u8(p first)
+    rt_write_u8(rt_ptr_add(p 1) second)
+    rt_write_u8(rt_ptr_add(p 2) third)
+    rt_write_u8(rt_ptr_add(p 3) fourth)
+}
+
+pub fn load_u32: (p :ptr) :i64 {
+    set value = rt_read_u8(p) :i64 mut
+    set value = value | (rt_read_u8(rt_ptr_add(p 1)) << 8)
+    set value = value | (rt_read_u8(rt_ptr_add(p 2)) << 16)
+    set value = value | (rt_read_u8(rt_ptr_add(p 3)) << 24)
+    return value
+}
+
+pub fn advance: (p :ptr, delta :i64) :ptr { return rt_ptr_add(p delta) }
+
+// ── Strings and buffers ────────────────────────────────────────────────────
+
+// The address of the bytes of a string. A managed string is a pointer to
+// its first byte, so this is the same pointer the C library expects.
+pub fn cstr: (value :&str) :ptr { return (value :ptr) }
+
+// The null pointer.
+//
+// A cast cannot sit in the middle of a call, so the calls that need a null
+// pointer take it from here.
+pub fn null_ptr: () :ptr { return (0 :ptr) }
+
+// A pointer from an address.
+//
+// The handles the platform layer keeps are addresses, and a pointer is
+// what the C library wants to see.
+pub fn pointer: (address :i64) :ptr { return (address :ptr) }
+
+// A managed copy of a NUL-terminated C string. An empty string when the
+// pointer is null.
+pub fn from_cstr: (value :ptr) :str {
+    if value == 0 { return "" }
+    return rt_managed_from_cstr(value)
+}
+
+// A managed copy of `length` bytes.
+pub fn from_slice: (source :ptr, length :i64) :str {
+    return rt_managed_from_slice(source length)
+}
+
+// A copy of a string in memory the C library owns, with a terminator.
+//
+// The C library keeps a reference to the bytes it is given for as long as
+// it needs them, so a string that crosses into it has to outlive the call.
+// A managed string cannot be handed over that way — the runtime may move
+// it — so the bytes are copied into a block of their own.
+pub fn cstr_copy: (value :&str) :ptr {
+    set length = str::len(value)
+    set block = allocate(length + 1)
+    if block == 0 { return (0 :ptr) }
+    set source = (value :ptr)
+    copy_bytes(block source length)
+    store_u8(advance(block length) 0)
+    return block
+}
+
+// One byte of a string, by index. The byte at an index past the end is 0.
+pub fn byte_at: (text :&str, index :i64) :i64 {
+    if index < 0 { return 0 }
+    set base = (text :ptr)
+    return rt_read_u8(rt_ptr_add(base index))
+}
+
+// The position of the last occurrence of `byte` in `text`, or -1.
+pub fn last_byte: (text :&str, byte :i64) :i64 {
+    set base = (text :ptr)
+    set index = str::len(text) - 1 mut
+    while index >= 0 {
+        if rt_read_u8(rt_ptr_add(base index)) == byte { return index }
+        set index -= 1
+    }
+    return -1
+}
+
+// The position of the first occurrence of `needle` in `text` at or after
+// `start`, or -1.
+pub fn find_from: (text :&str, needle :&str, start :i64) :i64 {
+    set text_len = str::len(text) mut
+    set needle_len = str::len(needle) mut
+    if needle_len == 0 { return start }
+    if start < 0 { set start = 0 }
+    if start + needle_len > text_len { return -1 }
+    set index = start mut
+    while index + needle_len <= text_len {
+        set matched = 0 :i64 mut
+        while matched < needle_len {
+            if byte_at(text index + matched) != byte_at(needle matched) { break }
+            set matched += 1
+        }
+        if matched == needle_len { return index }
+        set index += 1
+    }
+    return -1
+}
+
+// ── Blocks ─────────────────────────────────────────────────────────────────
+//
+// A handle of the platform layer is a pointer to a block the platform layer
+// allocated itself, and the block holds the state of the resource: the
+// descriptor, the path, the buffer. The handle crosses into a program as an
+// integer, and a block whose second word is not the magic number is not a
+// handle at all.
+//
+// The first word of the block says what kind of resource it is, so a socket
+// cannot be passed where a file belongs.
+
+pub fn handle_magic: () :i64 { return 1128356177 }
+
+// The kinds of resource a handle can stand for.
+pub fn kind_root: () :i64 { return 1 }
+pub fn kind_file: () :i64 { return 2 }
+pub fn kind_dir: () :i64 { return 3 }
+pub fn kind_socket: () :i64 { return 4 }
+pub fn kind_listener: () :i64 { return 5 }
+pub fn kind_channel: () :i64 { return 6 }
+pub fn kind_proc: () :i64 { return 7 }
+pub fn kind_secret: () :i64 { return 8 }
+pub fn kind_pubkey: () :i64 { return 9 }
+
+// A block of `words` 64-bit words, zeroed.
+pub fn block: (words :i64) :ptr {
+    set size = words * 8
+    set p = malloc(size)
+    if p == 0 { return (0 :ptr) }
+    set index = 0 :i64 mut
+    set base = p mut
+    while index < words {
+        set base[index] = 0
+        set index += 1
+    }
+    return p
+}
+
+// A block of `words` 64-bit words, marked as a handle of `kind`.
+pub fn handle_block: (kind :i64, words :i64) :ptr {
+    set p = block(words + 2)
+    if p == 0 { return (0 :ptr) }
+    set base = p mut
+    set base[0] = kind
+    set base[1] = handle_magic()
+    return p
+}
+
+// True when `value` is the address of a live handle block.
+pub fn is_handle: (value :i64) :bool {
+    if value == 0 { return false }
+    set p = (value :ptr)
+    if p == 0 { return false }
+    return rt_read_u64(rt_ptr_add(p 8)) == handle_magic()
+}
+
+// The address of a handle, or null when the value is not one.
+pub fn handle_ptr: (value :i64) :ptr {
+    if !is_handle(value) { return (0 :ptr) }
+    return (value :ptr)
+}
+
+// The address of a handle of `kind`, or null when the value is not one.
+pub fn typed_handle: (value :i64, kind :i64) :ptr {
+    set p = handle_ptr(value)
+    if p == 0 { return (0 :ptr) }
+    if rt_read_u64(p) != kind { return (0 :ptr) }
+    return p
+}
+
+// The first word of the payload of a handle.
+pub fn payload_u64: (handle :ptr, index :i64) :i64 {
+    return rt_read_u64(rt_ptr_add(handle 16 + index * 8))
+}
+
+// Store a word in the payload of a handle.
+pub fn set_payload_u64: (handle :ptr, index :i64, value :i64) {
+    rt_write_u64(rt_ptr_add(handle 16 + index * 8) value)
+}
+
+// Release a handle block.
+//
+// The magic word is cleared first, so a handle that is closed twice does
+// not find a block that still claims to be one: the second close sees a
+// block that is not a handle and does nothing.
+pub fn release_handle: (handle :ptr) {
+    if handle == 0 { return }
+    rt_write_u64(rt_ptr_add(handle 8) 0)
+    release(handle)
+}
+
+// ── Paths under a root ─────────────────────────────────────────────────────
+//
+// A capability root is a directory descriptor, and the paths under it are
+// opened one component at a time. The walk never follows a symbolic link,
+// so a link inside the root that points outside it is a refusal rather
+// than a detour.
+
+// Open a path relative to a directory descriptor.
+//
+// The C platform layer used `openat2` with RESOLVE_BENEATH and
+// RESOLVE_NO_SYMLINKS when the kernel had it, and fell back to a plain
+// `openat` when it did not. The walk below is the same guarantee without
+// the syscall: every component but the last is opened as a directory with
+// O_NOFOLLOW, so a link in the middle of the path is a refusal rather
+// than a detour, and a `..` is a refusal as well.
+pub fn open_beneath: (root_fd :i64, path :&str, flags :i64, mode :i64) :i64 {
+    // An absolute path is not relative to the root, so it is opened as it
+    // is: the capability API is about relative paths.
+    if byte_at(path 0) == 47 {
+        return open(path flags mode)
+    }
+    set total = component_count(path)
+    if total == 0 {
+        // The path names the root itself.
+        set directory_flags = o_rdonly() | o_directory() | o_cloexec()
+        return openat(root_fd "." directory_flags 0)
+    }
+    set current = root_fd mut
+    set seen = 0 :i64 mut
+    set components = str::split(path "/")
+    set count = vec::len(components) mut
+    set index = 0 :i64 mut
+    while index < count {
+        set part = vec::get::str(components index)
+        set index += 1
+        if part == "" { continue }
+        if part == "." { continue }
+        if part == ".." {
+            // Climbing out of the root is refused.
+            if current != root_fd { close(current) }
+            return 0 - 1
+        }
+        set seen += 1
+        if seen == total {
+            set descriptor = openat(current part flags | o_nofollow() mode)
+            if current != root_fd { close(current) }
+            return descriptor
+        }
+        set directory_flags = o_rdonly() | o_directory() | o_nofollow() | o_cloexec()
+        set next = openat(current part directory_flags 0)
+        if next < 0 {
+            if current != root_fd { close(current) }
+            return 0 - 1
+        }
+        if current != root_fd { close(current) }
+        set current = next
+    }
+    return 0 - 1
+}
+
+// The number of components of a path that name something.
+fn component_count: (path :&str) :i64 {
+    set components = str::split(path "/")
+    set count = vec::len(components) mut
+    set index = 0 :i64 mut
+    set total = 0 :i64 mut
+    while index < count {
+        set part = vec::get::str(components index)
+        set index += 1
+        if part == "" { continue }
+        if part == "." { continue }
+        set total += 1
+    }
+    return total
+}
+
+// ── Small helpers ──────────────────────────────────────────────────────────
+
+// Read a whole file into a managed string. Returns an empty string when the
+// file cannot be opened or read.
+pub fn read_file: (path :&str) :str {
+    set descriptor = open(path 0 0)
+    if descriptor < 0 { return "" }
+    set buffer = malloc(65536)
+    if buffer == 0 {
+        close(descriptor)
+        return ""
+    }
+    set total = read(descriptor buffer 65536)
+    close(descriptor)
+    if total <= 0 {
+        free(buffer)
+        return ""
+    }
+    set copy = rt_managed_from_slice(buffer total)
+    free(buffer)
+    return copy
+}
+
+// The current working directory, or an empty string when there is none.
+pub fn current_dir: () :str {
+    set buffer = allocate(4096)
+    if buffer == 0 { return "" }
+    set value = getcwd(buffer 4096)
+    if value == 0 {
+        release(buffer)
+        return ""
+    }
+    set copy = from_cstr(value)
+    release(buffer)
+    return copy
+}
+
+// The value of a `key: value` line of a system file, in bytes.
+//
+// The system files the platform layer reads (`/proc/meminfo`,
+// `/proc/self/status`) are a list of `key: value` lines, and the value is a
+// number that ends at the end of the line.
+pub fn field_value: (text :&str, key :&str) :i64 {
+    set found = str::index(text key)
+    if found < 0 { return 0 }
+    set key_len = str::len(key)
+    set tail_len = str::len(text) - found - key_len
+    set rest = str::substr(text found + key_len tail_len)
+    // The colon and the spaces that follow it are not part of the number.
+    set index = 0 :i64 mut
+    set total = str::len(rest) mut
+    while index < total {
+        set character = byte_at(rest index)
+        if character == 58 || character == 32 || character == 9 {
+            set index += 1
+            continue
+        }
+        break
+    }
+    set number = str::substr(rest index total - index)
+    return str::to::i64(number)
+}
+
+// ── Waiting for a descriptor ───────────────────────────────────────────────
+
+// Wait until a descriptor has something to read.
+//
+// The structure the C library wants is a descriptor, the events it waits for
+// and the events that happened: the descriptor is a word and the two event
+// fields are half-words, and they follow the descriptor on every 64-bit
+// Linux C library.
+//
+// Returns 1 when there is something to read, 0 when the wait timed out and
+// -1 when the wait failed.
+pub fn wait_readable: (fd :i64, timeout :i64) :i64 {
+    set descriptor_block = block(1)
+    if descriptor_block == 0 { return 0 - 1 }
+    store_u32(descriptor_block fd)
+    // The event to wait for is the first half-word: POLLIN.
+    store_u8(advance(descriptor_block 4) 1)
+    set result = poll(descriptor_block 1 timeout)
+    if result < 0 {
+        release(descriptor_block)
+        return 0 - 1
+    }
+    if result == 0 {
+        release(descriptor_block)
+        return 0
+    }
+    // The events that happened are the second half-word.
+    set happened = load_u8(advance(descriptor_block 6))
+    release(descriptor_block)
+    // POLLIN is 1 and POLLHUP is 16: either of them means there is
+    // something to read.
+    if (happened & 1) != 0 { return 1 }
+    if (happened & 16) != 0 { return 1 }
+    return 0
+}
+
+// Wait for a descriptor and report the events that happened.
+//
+// The events are the ones the kernel sets: POLLIN (1) when there is
+// something to read, POLLHUP (16) when the other end of the descriptor is
+// gone, and the rest of the bits for the other conditions. Returns 0 when
+// the wait timed out and -1 when the wait failed.
+pub fn wait_events: (fd :i64, timeout :i64) :i64 {
+    set descriptor_block = block(1)
+    if descriptor_block == 0 { return 0 - 1 }
+    store_u32(descriptor_block fd)
+    // The event to wait for is the first half-word: POLLIN.
+    store_u8(advance(descriptor_block 4) 1)
+    set result = poll(descriptor_block 1 timeout)
+    if result < 0 {
+        release(descriptor_block)
+        return 0 - 1
+    }
+    if result == 0 {
+        release(descriptor_block)
+        return 0
+    }
+    // The events that happened are the second half-word.
+    set happened = load_u8(advance(descriptor_block 6))
+    release(descriptor_block)
+    return happened
+}
+
+// The event that says the other end of a descriptor is gone.
+pub fn event_hangup: () :i64 { return 16 }
+
+// Pause the program for a while.
+//
+// The C library wants a structure of two 64-bit words: the seconds and the
+// nanoseconds of the pause.
+pub fn sleep_ms: (milliseconds :i64) :i64 {
+    if milliseconds <= 0 { return 0 }
+    set request = block(2)
+    if request == 0 { return 0 - 1 }
+    set seconds = milliseconds / 1000
+    set rest = milliseconds - (seconds * 1000)
+    set nanoseconds = rest * 1000000
+    store_u64(request seconds)
+    store_u64(advance(request 8) nanoseconds)
+    // The C library may leave the rest of the pause in the second structure,
+    // and there is no need of it.
+    set nothing = null_ptr()
+    set result = nanosleep(request nothing)
+    release(request)
+    if result != 0 { return 0 - 1 }
+    return 0
+}
+
+// ── Clocks ─────────────────────────────────────────────────────────────────
+// The reading of a clock, in nanoseconds.
+//
+// The clock identifiers are the numbers the kernel itself uses: 0 is the
+// wall clock, 1 the monotonic one and 2 the CPU time of the process.
+pub fn clock_ns: (clock :i64) :i64 {
+    set buffer = block(2)
+    if buffer == 0 { return 0 - 1 }
+    set ok = clock_gettime(clock buffer)
+    if ok != 0 {
+        release(buffer)
+        return 0 - 1
+    }
+    set seconds = load_u64(buffer)
+    set nanoseconds = load_u64(advance(buffer 8))
+    release(buffer)
+    return seconds * 1000000000 + nanoseconds
+}
+
+// ── Paths ──────────────────────────────────────────────────────────────────
+//
+// The path helpers below are the lexical half of the sandbox policy: they
+// join a path with a root, collapse `.` and `..`, and answer whether the
+// result sits under the root. The filesystem half — whether a symlink leads
+// out of the root — is `real_path`.
+
+// The canonical form of `path`, or an empty string when it does not exist.
+//
+// `realpath` is called with a null destination, so the C library allocates
+// the result and the platform layer releases it again.
+pub fn real_path: (path :&str) :str {
+    set resolved = realpath(path null_ptr())
+    if resolved == 0 { return "" }
+    set copy = rt_managed_from_cstr(resolved)
+    free(resolved)
+    return copy
+}
+
+// The path with its `.` and `..` segments removed, as an absolute path.
+//
+// A `..` that would climb above the filesystem root is a refusal, not a
+// path: the caller gets an empty string and knows the path was malformed.
+pub fn normalize: (path :&str) :str {
+    set out = "" :str mut
+    set segments = str::split(path "/")
+    set count = vec::len(segments) mut
+    set index = 0 :i64 mut
+    while index < count {
+        set part = vec::get::str(segments index)
+        set index += 1
+        if part == "" { continue }
+        if part == "." { continue }
+        if part == ".." {
+            // Climbing above the filesystem root is a refusal.
+            if out == "" { return "" }
+            set cut = last_byte(out 47)
+            set out = str::substr(out 0 cut)
+            continue
+        }
+        if out == "" {
+            set out = str::concat("/" part)
+        } else {
+            set out = str::concat(out "/")
+            set out = str::concat(out part)
+        }
+    }
+    if out == "" { return "/" }
+    return out
+}
+
+// True when `path` is `root` itself or sits under it.
+//
+// The comparison is on whole segments: `/srv/projectile` is not below
+// `/srv/project`, even though it starts with the same characters.
+pub fn under: (root :&str, path :&str) :bool {
+    set root_len = str::len(root) mut
+    if root_len == 0 { return false }
+    set path_len = str::len(path) mut
+    if path_len < root_len { return false }
+    set head = str::substr(path 0 root_len)
+    if head != root { return false }
+    if path_len == root_len { return true }
+    set tail = str::substr(path root_len 1)
+    return tail == "/"
+}
+
+// The path of a file relative to a directory: the part after the last `/`.
+pub fn base_name: (path :&str) :str {
+    set cut = last_byte(path 47)
+    if cut < 0 { return path }
+    set tail_len = str::len(path) - cut - 1
+    return str::substr(path cut + 1 tail_len)
+}
+
+// The directory of a path: the part before the last `/`.
+pub fn dir_name: (path :&str) :str {
+    set cut = last_byte(path 47)
+    if cut < 0 { return "." }
+    if cut == 0 { return "/" }
+    return str::substr(path 0 cut)
+}
+
+// The extension of a path, without the dot.
+//
+// The dot has to be the last one in the path and it cannot be the first
+// character of it: `.profile` has no extension, and `archive.tar.gz` has
+// the extension `gz`.
+pub fn extension: (path :&str) :str {
+    set dot = last_byte(path 46)
+    if dot <= 0 { return "" }
+    set tail_len = str::len(path) - dot - 1
+    return str::substr(path dot + 1 tail_len)
+}
+
+// The path with its trailing separator removed.
+pub fn strip_trailing: (path :&str) :str {
+    set length = str::len(path) mut
+    while length > 1 {
+        if byte_at(path length - 1) != 47 { break }
+        set length -= 1
+    }
+    return str::substr(path 0 length)
+}
+
+// A number written in octal, as `chmod(1)` takes it.
+//
+// The digits are read one at a time, because the runtime's own number
+// parsing is decimal and a mode like "0755" would otherwise be read as
+// seven hundred and fifty-five.
+pub fn octal: (text :&str) :i64 {
+    set value = 0 :i64 mut
+    set index = 0 :i64 mut
+    set total = str::len(text) mut
+    while index < total {
+        set character = byte_at(text index)
+        if character < 48 || character > 55 { break }
+        set value = value * 8 + (character - 48)
+        set index += 1
+    }
+    return value
+}

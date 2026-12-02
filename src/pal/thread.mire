@@ -1,20 +1,26 @@
-// Threads - Mire native bindings.
+// Threads - the platform layer, in Mire.
 //
-// The PAL spawns a thread from a raw function pointer, and a Mire closure is
-// not a raw function pointer: it is a function reference plus an environment
-// the compiler allocates. The runtime bridge wraps that pair into the shape
-// the PAL expects, but the bridge takes the pair as two pointers, and the
-// language has no way to name the function half of a closure yet.
+// The join is here; the spawn is not.
 //
-// So the spawning call is not reachable from here. The join is: the thread
-// identifier the PAL hands out is an integer, and the result is written into
-// storage the caller owns.
+// A Mire closure is not a raw function pointer: it is a function reference
+// plus an environment the compiler allocates, and the C library wants the
+// first half. The compiler's own `thread.spawn` already knows how to build
+// that pair and hand it to the C library, so a program that wants a thread
+// asks the compiler for one and joins it here.
 
 module thread
 
-extern fn pal_thread_join: (tid: i64, ret_storage: ptr) :i64 lib "pal"
+load mire::pal::host
 
-// Wait for a thread to finish. Returns the exit value of the thread, or -1
-// when it could not be joined. `ret_storage` is storage the caller owns for
-// the return value; it may be null when the value is not needed.
-pub fn join: (tid: i64, ret_storage: ptr) :i64 { return pal_thread_join(tid ret_storage) }
+// Wait for a thread to finish. Returns 0 on success, or -1 when the thread
+// could not be joined.
+//
+// `ret_storage` is storage the caller owns for the return value of the
+// thread; it may be null when the value is not needed.
+pub fn join: (tid :i64, ret_storage :ptr) :i64 {
+    if host::sys_pthread_join(tid ret_storage) != 0 {
+        host::fail_errno("could not join the thread")
+        return 0 - 1
+    }
+    return 0
+}

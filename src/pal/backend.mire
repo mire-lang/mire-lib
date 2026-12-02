@@ -1,13 +1,17 @@
-// PAL backend registration - Mire native bindings.
+// PAL backend registration - the platform layer, in Mire.
 //
-// The PAL dispatches every platform call through a backend. A program that
-// links the PAL statically registers the backend once, before its first
-// platform call; a program that reaches the PAL through the runtime inherits
-// the registration the runtime already did.
+// The C platform layer dispatched every call through a backend that a
+// program had to register. There is no backend here: the platform layer is
+// the C library, and it is always there.
+//
+// The call is kept because a program that used to register a backend still
+// asks for it, and a call that does nothing is better than a call that
+// does not link.
 
 module backend
 
-extern fn pal_backend_register: () :i32 lib "pal"
-
 // Register the platform backend. Returns 0 on success.
-pub fn register: () :i32 { return pal_backend_register() }
+//
+// The platform layer has no backend to register: it is written against the
+// C library directly, so this always succeeds and always has.
+pub fn register: () :i64 { return 0 }

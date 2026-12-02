@@ -5,6 +5,7 @@ entry = "mod.mire"
 # One file per category. The namespace is flat on purpose: `mire::pal::sbx`
 # is a category, not a directory with more categories inside it.
 [exports]
+host = "host.mire"
 sbx = "sbx.mire"
 err = "err.mire"
 backend = "backend.mire"
@@ -27,6 +28,7 @@ unix = "unix.mire"
 channel = "channel.mire"
 secret = "secret.mire"
 pubkey = "pubkey.mire"
+hash = "hash.mire"
 random = "random.mire"
 thread = "thread.mire"
 time = "time.mire"
