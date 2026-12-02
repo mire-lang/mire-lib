@@ -137,7 +137,7 @@ externs = [
   "crypto_hash_sha256",
   "crypto_hash_sha512",
 ]
-extern_libs = ["c", "pal"]
+extern_libs = ["c"]
 macros = ["assert", "dbg", "panic", "unreachable", "assert_eq", "assert_ne", "trace_i64"]
 
 ["owl@lock"]

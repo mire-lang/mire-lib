@@ -22,7 +22,7 @@ pub fn is: () {
 // lengths), and every call shows up in the two-million-lookup map benchmark.
 // The flat function keeps the same table layout and hash but collapses the
 // chain into one call; other key/value shapes fall back inside it.
-extern fn rt_maps_get_i64_fast: (dict :ptr, key :&str) :i64 lib "pal"
+extern fn rt_maps_get_i64_fast: (dict :ptr, key :&str) :i64 lib "c"
 
 pub fn get: () {
     pub fn str: (m :&anything, key :&str) :str { return pal::map_get_str(m, key) }
