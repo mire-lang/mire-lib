@@ -11,6 +11,8 @@ module pubkey
 
 load mire::str
 load mire::pal::host
+load mire::pal::encode
+load mire::pal::fs
 
 // The size of the public key of an ed25519 key pair.
 fn public_bytes: () :i64 { return 32 }
@@ -64,4 +66,133 @@ pub fn close: (pubkey :i64) {
     set key = host::pointer(host::payload_u64(handle 0))
     if key != 0 { host::release(key) }
     host::release_handle(handle)
+}
+
+// A public key made of the bytes it is made of.
+//
+// The bytes are the raw ones of an ed25519 key, and there have to be exactly
+// as many of them as the algorithm says. Returns a handle, or 0 when the
+// bytes are not a key.
+pub fn from_bytes: (bytes :&str, length :i64) :i64 {
+    if length != public_bytes() { return 0 }
+    set source = (bytes :ptr)
+    if source == 0 { return 0 }
+    set block = host::allocate(public_bytes())
+    if block == 0 { return 0 }
+    host::copy_bytes(block source public_bytes())
+    set handle = host::handle_block(host::kind_pubkey() 1)
+    if handle == 0 {
+        host::release(block)
+        return 0
+    }
+    set address = (block :i64)
+    host::set_payload_u64(handle 0 address)
+    return (handle :i64)
+}
+
+// The public key of a PEM file, as base64 text.
+//
+// The PEM file holds the key between two lines of dashes, written as text
+// that base64 carries. The key itself is the last part of what is inside:
+// the structure that holds it ends with the raw bytes of the key.
+//
+// An empty string is the answer when the file cannot be read or does not
+// hold a key.
+pub fn from_pem: (path :&str) :str {
+    if !fs::exists(path) { return "" }
+    set pem = fs::read_file(path)
+    if str::len(pem) == 0 { return "" }
+    set body = pem_body(pem)
+    set structure = encode::base64_decode(body)
+    set length = str::len(structure)
+    if length < public_bytes() { return "" }
+    set raw = str::substr(structure length - public_bytes() public_bytes())
+    return encode::base64(raw public_bytes())
+}
+
+// Whether a signature over a file is the signature of a public key.
+//
+// The public key and the signature are base64 text, and the message is the
+// file itself. A file that cannot be read, a key that is not one and a
+// signature of the wrong length are all a "no".
+pub fn verify_b64: (pubkey_b64 :&str, data_file :&str, signature_b64 :&str) :bool {
+    set key = encode::base64_decode(pubkey_b64)
+    if str::len(key) != public_bytes() { return false }
+    set signature = encode::base64_decode(signature_b64)
+    if str::len(signature) != signature_bytes() { return false }
+    if !fs::exists(data_file) { return false }
+    set data = fs::read_file(data_file)
+    return verify_bytes(key data signature)
+}
+
+// Whether a signature over a file is the signature of a public key.
+//
+// The public key is base64 text, the message is one file and the signature
+// is another.
+pub fn verify_file: (pubkey_b64 :&str, data_file :&str, signature_file :&str) :bool {
+    set key = encode::base64_decode(pubkey_b64)
+    if str::len(key) != public_bytes() { return false }
+    if !fs::exists(signature_file) { return false }
+    set signature = fs::read_file(signature_file)
+    if str::len(signature) != signature_bytes() { return false }
+    if !fs::exists(data_file) { return false }
+    set data = fs::read_file(data_file)
+    return verify_bytes(key data signature)
+}
+
+// The verification itself, with the three parts already in their raw form.
+fn verify_bytes: (key :&str, data :&str, signature :&str) :bool {
+    set handle = from_bytes(key public_bytes())
+    if handle == 0 { return false }
+    set answer = verify(handle data str::len(data) signature signature_bytes())
+    close(handle)
+    return answer
+}
+
+// The text between the lines of dashes of a PEM file.
+//
+// What is left is the base64 text of the structure the file holds: the
+// spaces and the line ends are dropped, and the lines of dashes are not part
+// of it.
+fn pem_body: (text :&str) :str {
+    set length = str::len(text)
+    set out = host::allocate(length + 1)
+    if out == 0 { return "" }
+    set written = 0 :i64 mut
+    set index = 0 :i64 mut
+    while index < length {
+        // The line: from where it starts to the line end.
+        set start = index mut
+        while index < length && host::byte_at(text index) != 10 { set index += 1 }
+        set stop = index mut
+        if index < length { set index += 1 }
+        // The spaces at the start of the line are not part of it.
+        set first = start mut
+        while first < stop {
+            set byte = host::byte_at(text first) mut
+            if byte != 32 && byte != 9 && byte != 13 { break }
+            set first += 1
+        }
+        // The lines of dashes are the armor, not the text.
+        set armor = false mut
+        if first + 1 < stop {
+            if host::byte_at(text first) == 45 && host::byte_at(text first + 1) == 45 {
+                set armor = true
+            }
+        }
+        if !armor {
+            set position = first mut
+            while position < stop {
+                set byte = host::byte_at(text position) mut
+                if byte != 13 && byte != 32 && byte != 9 {
+                    host::store_u8(host::advance(out written) byte)
+                    set written += 1
+                }
+                set position += 1
+            }
+        }
+    }
+    set body = host::from_slice(out written)
+    host::release(out)
+    return body
 }
