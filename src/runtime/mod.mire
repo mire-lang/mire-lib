@@ -13,8 +13,8 @@
 // `rt_*`, a platform call is named `pal_*`, and the two families stay
 // available under the same names whichever side of the line they are on.
 //
-// The older binding surface lives in `mire::aux::pal`. It stays available
-// for compatibility while this package grows into the canonical location.
+// The runtime bindings live in `mire::aux::pal`. The platform calls live in
+// `mire::pal`, one category per file.
 
 module runtime
 

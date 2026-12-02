@@ -39,16 +39,18 @@
 //   load mire::pal::fs
 //   load mire::pal::proc
 //
-// The declarations name the symbols the Avenys runtime and the PAL C layer
-// actually define (see avenys/src/pal/pal.h for the PAL ABI and
-// avenys/src/runtime/ for the rt_* runtime surface). A `pal_*` symbol is a
-// platform call; an `rt_*` symbol is a service of the language runtime - the
-// managed allocator, the string helpers, the handle bridge. The runtime is
-// written in Mire as of the bootstrap, so both families stay available under
-// the same names.
+// The declarations name the symbols the machine actually provides: the
+// libc calls, reached through `mire::pal::host`, and the few runtime symbols
+// that have no libc equivalent. The runtime bindings - the managed
+// allocator, the string helpers, the collections, the panic hook - are not
+// here; they live in `mire::aux::pal`, which keeps the language runtime and
+// the machine apart for the security allowlist.
 //
-// The older binding surface lives in `mire::aux::pal`. It stays available for
-// compatibility while this package grows into the canonical location.
+// The categories that do not need a cryptographic library are the ones a
+// program normally wants, and loading one of them by name pulls in only
+// that category. The categories that need libsodium (`secret`, `pubkey`)
+// are separate for the same reason: a program that never verifies a
+// signature should not have to link one.
 
 module pal
 
