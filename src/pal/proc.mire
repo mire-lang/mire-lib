@@ -24,6 +24,9 @@ load mire::pal::sbx
 // start a thread of its own anyway.
 set last_exit_code = 0 mut
 
+// The status of the last command the shell ran.
+set last_shell_status = 0 - 1 mut
+
 // The layout of the block a process handle stands for:
 //
 //   0  the pid of the child
@@ -91,37 +94,143 @@ pub fn start_in: (cmd :&str, args :vec[str], cwd :&str) :i64 {
         set last_exit_code = status_not_started()
         return 0
     }
-
     set table = build_argv(cmd args)
     if table == 0 {
         set last_exit_code = status_not_started()
         return 0
     }
+    set job = launch(cmd table cwd true)
+    if job == 0 {
+        set last_exit_code = status_not_started()
+        return 0
+    }
+    return job
+}
 
-    // The pipe carries the output of the child. It is created before the
-    // fork, so both ends are known on both sides.
-    set ends = host::block(2)
-    if ends == 0 {
-        host::release(table)
+// Start a program without capturing its output.
+//
+// The child keeps the standard streams of the program, so what it writes
+// goes where the program's own output goes. The handle is waited for with
+// `wait`.
+pub fn spawn: (cmd :&str) :i64 {
+    if cmd == "" {
         set last_exit_code = status_not_started()
         return 0
     }
-    if host::sys_pipe(ends) != 0 {
-        host::release(ends)
-        host::release(table)
+    set empty = vec::with::capacity::str(4)
+    set table = build_argv(cmd empty)
+    if table == 0 {
         set last_exit_code = status_not_started()
         return 0
     }
-    set read_end = host::load_u32(ends)
-    set write_end = host::load_u32(host::advance(ends 4))
+    set job = launch(cmd table "" false)
+    if job == 0 {
+        set last_exit_code = status_not_started()
+        return 0
+    }
+    return job
+}
+
+// Wait for a process to end and return its status.
+//
+// The wait is a blocking one: the program holds until the child is done.
+// The handle is released, so a process is waited for once.
+pub fn wait: (id :i64) :i64 {
+    set handle = host::typed_handle(id host::kind_proc())
+    if handle == 0 { return 0 - 1 }
+    set status = wait_for(handle 0)
+    host::set_payload_u64(handle 2 status)
+    host::set_payload_u64(handle 3 state_finished())
+    set last_exit_code = status
+    release_process(handle)
+    return status
+}
+
+// End a process that is still running.
+//
+// The call sends the signal that asks a program to stop. The status of the
+// process is left for `last_exit`.
+pub fn kill: (id :i64) :bool {
+    set handle = host::typed_handle(id host::kind_proc())
+    if handle == 0 { return false }
+    set pid = host::payload_u64(handle 0)
+    if host::sys_kill(pid 15) != 0 { return false }
+    return true
+}
+
+// The status of the last command the shell ran.
+//
+// It is -1 when no command has run yet, and the status the shell would
+// report otherwise.
+pub fn shell_status: () :i64 { return last_shell_status }
+
+// Run a command through the shell and capture its output.
+//
+// The shell is a capability of its own: the call needs an open unsafe scope,
+// and without one it is denied and the reason is on the error channel. The
+// output of the command and of its errors land in the same string.
+pub fn shell: (command :&str) :str {
+    set last_shell_status = 0 - 1
+    if command == "" {
+        host::set_error(host::err_invalid() "null or empty shell command")
+        return ""
+    }
+    if sbx::unsafe_depth() <= 0 {
+        host::set_error(host::err_permission() "the shell needs an open unsafe scope")
+        return ""
+    }
+    set table = shell_argv(command)
+    if table == 0 {
+        set last_shell_status = status_not_started()
+        return ""
+    }
+    set job = launch("/bin/sh" table "" true)
+    if job == 0 {
+        set last_shell_status = status_not_started()
+        return ""
+    }
+    set output = collect(job)
+    set last_shell_status = last_exit_code
+    return output
+}
+
+// The internals ──────────────────────────────────────────────────────────
+
+// Start a child from an argument vector that is already built.
+//
+// The table belongs to this call: the child reads it as its argument vector
+// and the parent lets go of its own copy once the fork is done. When
+// `capture` is set the output of the child is collected through a pipe, and
+// otherwise the child keeps the streams of the program.
+fn launch: (cmd :&str, table :ptr, cwd :&str, capture :bool) :i64 {
+    set read_end = 0 - 1 :i64 mut
+    set write_end = 0 - 1 :i64 mut
+    set ends = host::null_ptr() mut
+    if capture {
+        // The pipe is created before the fork, so both ends are known on
+        // both sides.
+        set ends = host::block(2)
+        if ends == 0 {
+            host::release(table)
+            return 0
+        }
+        if host::sys_pipe(ends) != 0 {
+            host::release(ends)
+            host::release(table)
+            return 0
+        }
+        set read_end = host::load_u32(ends)
+        set write_end = host::load_u32(host::advance(ends 4))
+    }
 
     set pid = host::sys_fork()
     if pid < 0 {
-        host::sys_close(read_end)
-        host::sys_close(write_end)
-        host::release(ends)
+        if capture {
+            host::sys_close(read_end)
+            host::sys_close(write_end)
+            host::release(ends)
+        }
         host::release(table)
-        set last_exit_code = status_not_started()
         return 0
     }
 
@@ -133,40 +242,92 @@ pub fn start_in: (cmd :&str, args :vec[str], cwd :&str) :i64 {
         if cwd != "" {
             if host::sys_chdir(cwd) != 0 { host::sys_exit_now(status_bad_directory()) }
         }
-        host::sys_close(read_end)
-        host::sys_dup2(write_end 1)
-        // The error stream goes into the same pipe, so the output of a
-        // capture holds everything the child said.
-        host::sys_dup2(write_end 2)
-        host::sys_close(write_end)
+        if capture {
+            host::sys_close(read_end)
+            host::sys_dup2(write_end 1)
+            // The error stream goes into the same pipe, so the output of a
+            // capture holds everything the child said.
+            host::sys_dup2(write_end 2)
+            host::sys_close(write_end)
+        }
         host::sys_execvp(cmd table)
         host::sys_exit_now(status_not_started())
     }
 
     // The parent keeps the read end and lets go of the write end, so the
     // child sees the pipe close when it ends.
-    host::sys_close(write_end)
-    host::release(ends)
+    if capture {
+        host::sys_close(write_end)
+        host::release(ends)
+    }
+    // The child has a copy of the table of its own, so the parent can let go
+    // of this one.
+    host::release(table)
 
     set handle = host::handle_block(host::kind_proc() 8)
     if handle == 0 {
-        host::sys_close(read_end)
-        host::release(table)
-        set last_exit_code = status_not_started()
+        if capture { host::sys_close(read_end) }
         return 0
     }
     host::set_payload_u64(handle 0 pid)
     host::set_payload_u64(handle 1 read_end)
     host::set_payload_u64(handle 2 0)
     host::set_payload_u64(handle 3 state_running())
-    set buffer = host::allocate(chunk_size())
-    set address = (buffer :i64)
-    host::set_payload_u64(handle 4 address)
-    host::set_payload_u64(handle 5 0)
-    host::set_payload_u64(handle 6 chunk_size())
-    // The table belongs to the child now: the child reads it as its argument
-    // vector, and the parent has no use for it.
+    if capture {
+        set buffer = host::allocate(chunk_size())
+        set address = (buffer :i64)
+        host::set_payload_u64(handle 4 address)
+        host::set_payload_u64(handle 5 0)
+        host::set_payload_u64(handle 6 chunk_size())
+    } else {
+        host::set_payload_u64(handle 4 0)
+        host::set_payload_u64(handle 5 0)
+        host::set_payload_u64(handle 6 0)
+    }
     return (handle :i64)
+}
+
+// The argument vector of a shell command: the shell, the flag that says the
+// next entry is a command, and the command itself.
+//
+// The entries are copied into a buffer of their own, because the child
+// reads them as C strings and a managed string is not one. The vector and
+// the strings live in one block, so the caller has one thing to release.
+fn shell_argv: (command :&str) :ptr {
+    set shell = "/bin/sh"
+    set flag = "-c"
+    set shell_length = str::len(shell)
+    set flag_length = str::len(flag)
+    set command_length = str::len(command)
+    set source = (shell :ptr)
+    set marker = (flag :ptr)
+    set text = (command :ptr)
+    // The header is the vector itself: four addresses, the last one the end
+    // of the list.
+    set header = 4 * 8
+    set block = host::allocate(header + shell_length + flag_length + command_length + 8)
+    if block == 0 { return host::null_ptr() }
+    set buffer = host::advance(block header)
+    host::copy_bytes(buffer source shell_length)
+    host::store_u8(host::advance(buffer shell_length) 0)
+    set flag_offset = shell_length + 1
+    host::copy_bytes(host::advance(buffer flag_offset) marker flag_length)
+    host::store_u8(host::advance(buffer flag_offset + flag_length) 0)
+    set command_offset = flag_offset + flag_length + 1
+    host::copy_bytes(host::advance(buffer command_offset) text command_length)
+    host::store_u8(host::advance(buffer command_offset + command_length) 0)
+
+    set entries = block mut
+    set shell_address = (buffer :i64)
+    set flag_pointer = host::advance(buffer flag_offset)
+    set flag_address = (flag_pointer :i64)
+    set command_pointer = host::advance(buffer command_offset)
+    set command_address = (command_pointer :i64)
+    set entries[0] = shell_address
+    set entries[1] = flag_address
+    set entries[2] = command_address
+    set entries[3] = 0
+    return block
 }
 
 // 1 when the job has finished and its output is ready, 0 while it is still
@@ -239,8 +400,6 @@ pub fn cancel: (id :i64) {
     set last_exit_code = host::payload_u64(handle 2)
     release_process(handle)
 }
-
-// The internals ──────────────────────────────────────────────────────────
 
 // Read the output of a running child until it ends, and return it.
 fn collect: (id :i64) :str {

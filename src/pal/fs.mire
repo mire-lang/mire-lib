@@ -114,9 +114,58 @@ pub fn read_file: (path :&str) :str {
     return copy
 }
 
+// Write bytes to a file, replacing what was in it.
+//
+// The file is created when it does not exist, and the length says how many
+// bytes of the string are written, so a payload with a zero byte in it is
+// written whole.
+pub fn write: (path :&str, data :&str, length :i64) :bool {
+    if path == "" {
+        host::set_error(host::err_invalid() "null or empty path")
+        return false
+    }
+    if length < 0 {
+        host::set_error(host::err_invalid() "negative length")
+        return false
+    }
+    if !sbx::permit_or_error(path) { return false }
+    set flags = host::o_wronly() | host::o_creat() | host::o_trunc()
+    set mode = file_mode()
+    set descriptor = host::sys_open(path flags mode)
+    if descriptor < 0 {
+        host::fail_errno("could not open the file")
+        return false
+    }
+    if length == 0 {
+        host::sys_close(descriptor)
+        return true
+    }
+    set source = (data :ptr)
+    if source == 0 {
+        host::sys_close(descriptor)
+        host::set_error(host::err_invalid() "null buffer")
+        return false
+    }
+    set written = 0 :i64 mut
+    set failed = false :bool mut
+    while written < length {
+        set count = host::sys_write(descriptor host::advance(source written) length - written)
+        if count <= 0 {
+            set failed = true
+            break
+        }
+        set written += count
+    }
+    host::sys_close(descriptor)
+    if failed {
+        host::fail_errno("could not write the file")
+        return false
+    }
+    return true
+}
+
 // Extension of a path, without the dot.
 pub fn ext: (path :&str) :str { return host::extension(path) }
-
 // Directory part of a path.
 pub fn dir: (path :&str) :str { return host::dir_name(path) }
 

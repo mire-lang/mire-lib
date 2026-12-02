@@ -12,6 +12,8 @@ module hash
 
 load mire::str
 load mire::pal::host
+load mire::pal::encode
+load mire::pal::fs
 
 // The size of a SHA-256 digest.
 pub fn sha256_bytes: () :i64 { return 32 }
@@ -65,4 +67,45 @@ fn digest: (message :&str, length :i64, buffer :&mut str, capacity :i64, size :i
         return 0 - 1
     }
     return size
+}
+
+// The SHA-256 digest of a message, as hexadecimal text.
+//
+// The text is the lower case hexadecimal of the raw digest, two digits for
+// every byte, so a SHA-256 digest is sixty-four characters long.
+pub fn sha256_hex: (message :&str) :str {
+    return digest_hex(message str::len(message) sha256_bytes() 1)
+}
+
+// The SHA-512 digest of a message, as hexadecimal text.
+pub fn sha512_hex: (message :&str) :str {
+    return digest_hex(message str::len(message) sha512_bytes() 2)
+}
+
+// The SHA-256 digest of a file, as hexadecimal text.
+//
+// The file is read as it is: a file with a zero byte in it is hashed whole.
+pub fn sha256_file_hex: (path :&str) :str {
+    return file_hex(path sha256_bytes() 1)
+}
+
+// The SHA-512 digest of a file, as hexadecimal text.
+pub fn sha512_file_hex: (path :&str) :str {
+    return file_hex(path sha512_bytes() 2)
+}
+
+// The digest of a message, written into a buffer and then written as text.
+fn digest_hex: (message :&str, length :i64, size :i64, algorithm :i64) :str {
+    if length < 0 { return "" }
+    set out = str::repeat("\0" size) :str mut
+    set written = digest(message length out size size algorithm)
+    if written < 0 { return "" }
+    return encode::hex(out size)
+}
+
+// The digest of a file, as hexadecimal text.
+fn file_hex: (path :&str, size :i64, algorithm :i64) :str {
+    set content = fs::read_file(path)
+    if content == "" { return "" }
+    return digest_hex(content str::len(content) size algorithm)
 }

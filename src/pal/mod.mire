@@ -27,6 +27,7 @@
 //   load mire::pal::secret    secret keys
 //   load mire::pal::pubkey    public keys
 //   load mire::pal::hash      digests
+//   load mire::pal::encode    base64 and hexadecimal
 //   load mire::pal::random    random bytes
 //   load mire::pal::thread    threads
 //   load mire::pal::time      clocks
@@ -74,6 +75,7 @@ load mire::pal::channel
 load mire::pal::secret
 load mire::pal::pubkey
 load mire::pal::hash
+load mire::pal::encode
 load mire::pal::random
 load mire::pal::thread
 load mire::pal::time

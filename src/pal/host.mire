@@ -304,7 +304,11 @@ pub fn set_error: (code :i64, message :&str) {
 pub fn error_code: () :i64 { return last_code }
 
 // The message of the last error. Empty when there is none.
-pub fn error_message: () :str { return last_message }
+//
+// The copy keeps the global alive: a string read out of a global is moved
+// out of it, and the caller would release the very string the global still
+// points at.
+pub fn error_message: () :str { return str::copy(last_message) }
 
 // Forget the last error.
 pub fn clear_error: () {

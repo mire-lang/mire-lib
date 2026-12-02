@@ -50,3 +50,24 @@ fn fill_from_device: (base :ptr, length :i64) :bool {
     host::sys_close(descriptor)
     return true
 }
+
+// One random byte, as a number from 0 to 255.
+//
+// The byte is -1 when the source failed, so a caller can tell an unlucky
+// zero from a failure.
+pub fn byte: () :i64 {
+    set buffer = host::allocate(1)
+    if buffer == 0 { return 0 - 1 }
+    set total = host::sys_getrandom(buffer 1 0)
+    if total <= 0 {
+        if !fill_from_device(buffer 1) {
+            host::release(buffer)
+            return 0 - 1
+        }
+        host::release(buffer)
+        return 0
+    }
+    set value = host::load_u8(buffer)
+    host::release(buffer)
+    return value
+}

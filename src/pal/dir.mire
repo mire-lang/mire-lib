@@ -11,6 +11,7 @@ module dir
 
 load mire::str
 load mire::pal::host
+load mire::pal::sbx
 
 // The offset of the name inside the directory entry the C library returns.
 //
@@ -26,6 +27,36 @@ pub fn open: (root :i64, path :&str) :i64 {
     set flags = host::o_rdonly() | host::o_directory() | host::o_cloexec()
     set mode = 0 :i64
     set descriptor = host::open_beneath(host::payload_u64(handle 0) path flags mode)
+    if descriptor < 0 { return 0 }
+    set stream = host::sys_fdopendir(descriptor)
+    if stream == 0 {
+        host::sys_close(descriptor)
+        return 0
+    }
+    set block = host::handle_block(host::kind_dir() 1)
+    if block == 0 {
+        host::sys_closedir(stream)
+        return 0
+    }
+    set address = (stream :i64)
+    host::set_payload_u64(block 0 address)
+    return (block :i64)
+}
+
+// Open the directory at `path`.
+//
+// The path is an absolute one and the sandbox has a say in it. The handle
+// is the same as the one a capability root gives: the entries are read with
+// `next_name` and the handle is released with `close`.
+pub fn open_path: (path :&str) :i64 {
+    if path == "" {
+        host::set_error(host::err_invalid() "null or empty path")
+        return 0
+    }
+    if !sbx::permit_or_error(path) { return 0 }
+    set flags = host::o_rdonly() | host::o_directory() | host::o_cloexec()
+    set mode = 0 :i64
+    set descriptor = host::sys_open(path flags mode)
     if descriptor < 0 { return 0 }
     set stream = host::sys_fdopendir(descriptor)
     if stream == 0 {

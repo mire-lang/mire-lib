@@ -97,7 +97,11 @@ pub fn root: () :str {
         set root_known = 1
     }
     if root_path == "" { return "" }
-    return root_path
+    // The copy matters: a string that is read out of a global is moved out of
+    // it, and the caller owns what it gets. Without the copy the caller
+    // would release the string the global still points at, and the next
+    // reader of the root would get freed memory.
+    return str::copy(root_path)
 }
 
 // Authorise a second readable subtree, next to the project root.
@@ -145,7 +149,8 @@ pub fn set_tool_home: (path :&str) {
 pub fn tool_home: () :str {
     if tool_home_known == 0 { return "" }
     if tool_home_path == "" { return "" }
-    return tool_home_path
+    // The copy keeps the global alive: see `root`.
+    return str::copy(tool_home_path)
 }
 
 // ── The unsafe scope ───────────────────────────────────────────────────────
@@ -183,7 +188,10 @@ pub fn reason_text: () :str {
 }
 
 // Detail of the most recent sandbox decision.
-pub fn detail: () :str { return last_detail }
+pub fn detail: () :str {
+    // The copy keeps the global alive: see `root`.
+    return str::copy(last_detail)
+}
 
 // Record a denial and its reason.
 fn deny: (reason_code :i64, message :&str) :bool {
