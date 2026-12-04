@@ -1,4 +1,4 @@
-# mire v2.1.4-beta
+# mire v2.1.5-beta
 
 Standard library for the [Mire](https://github.com/mire-lang) programming language.
 
@@ -22,7 +22,7 @@ Standard library for the [Mire](https://github.com/mire-lang) programming langua
 ```toml
 # owl.toml
 [dependencies]
-    mire = "2.1.4-beta"
+    mire = "2.1.5-beta"
 ```
 
 ```mire

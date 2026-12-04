@@ -2,6 +2,36 @@
 
 All notable changes to the mire standard library.
 
+## [2.1.5-beta] - 2026-12-04
+
+### Changed
+
+- **Handles are slots in a table.** A platform handle is now
+  `generation * 65536 + (slot + 1)` over a fixed table, so a stale handle
+  fails instead of naming a different resource. `host::handle_block` returns
+  an `i64` and zero means failure.
+- **Every category answers to a `pal_` name as well.** `mire::pal::fs` and
+  `mire::pal::pal_fs` name the same category, so the flat file layout is
+  available under both spellings.
+- **The sandbox root is the directory the program started in.** A program
+  that changes directory does not thereby widen the sandbox.
+- **The platform calls live in the package that owns them.** The runtime
+  bindings stay in `mire::aux::pal`; the categories of `mire::pal` are the
+  canonical home.
+
+### Added
+
+- Processes, their streams and their channels.
+- Public keys and detached signatures in the platform layer.
+
+### Fixed
+
+- The platform layer reports the reason for a refusal instead of a bare
+  failure.
+- `arr::join` returns the string it built.
+- The package allowlist names the symbols the platform layer actually
+  reaches.
+
 ## [2.1.4-beta] - 2026-11-30
 
 ### Added
