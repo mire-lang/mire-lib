@@ -53,7 +53,7 @@ pub fn open: (root :i64, path :&str, flags :i32) :i64 {
         return 0
     }
     host::set_payload_u64(block 0 descriptor)
-    return (block :i64)
+    return block
 }
 
 // Read up to `capacity` bytes into `buffer`. Returns the number of bytes

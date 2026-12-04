@@ -542,14 +542,22 @@ pub fn find_from: (text :&str, needle :&str, start :i64) :i64 {
 
 // ── Blocks ─────────────────────────────────────────────────────────────────
 //
-// A handle of the platform layer is a pointer to a block the platform layer
-// allocated itself, and the block holds the state of the resource: the
-// descriptor, the path, the buffer. The handle crosses into a program as an
-// integer, and a block whose second word is not the magic number is not a
-// handle at all.
+// A handle of the platform layer is a number the program holds and the
+// platform layer turns into the block that holds the state of the resource:
+// the descriptor, the path, the buffer.
 //
-// The first word of the block says what kind of resource it is, so a socket
-// cannot be passed where a file belongs.
+// The number carries two things: the slot the block sits in, and the
+// generation that slot was given. A handle that outlives its resource names
+// a slot whose generation has moved on, so it is recognised as dead rather
+// than standing for whatever the slot holds now.
+//
+// The slots are a fixed table, the way the C platform layer had one: a
+// program that wants more resources than the table has slots is told so
+// instead of being given a handle that cannot be checked.
+//
+// The block itself says what kind of resource it is, so a socket cannot be
+// passed where a file belongs. Its second word is the magic number, and a
+// block whose second word is not the magic number is not a handle at all.
 
 pub fn handle_magic: () :i64 { return 1128356177 }
 
@@ -578,57 +586,169 @@ pub fn block: (words :i64) :ptr {
     return p
 }
 
-// A block of `words` 64-bit words, marked as a handle of `kind`.
-pub fn handle_block: (kind :i64, words :i64) :ptr {
+// ── The table of slots ──────────────────────────────────────────────────────
+//
+// The number of slots the table has. It is the same number the C platform
+// layer had: a program that holds more resources than this is told so
+// rather than being given a handle it cannot check.
+fn handle_slots: () :i64 { return 4096 }
+
+// The size of one slot: the address of the block, and the generation the
+// block was given.
+fn slot_size: () :i64 { return 16 }
+
+// The table, as the address of its first slot. It is made when the first
+// handle is asked for, and it stays for the life of the program.
+set handle_table = 0 mut
+
+// The generation the next handle is given. Every handle takes the next one,
+// so a slot that is used again is never reached by an old handle.
+set handle_generation = 1 mut
+
+// The number of handles a slot number can carry. The slot sits below it and
+// the generation above it.
+fn generation_span: () :i64 { return 65536 }
+
+// The table, made when it is needed.
+fn ensure_table: () :i64 {
+    set address = handle_table
+    if address != 0 { return address }
+    set size = handle_slots() * slot_size()
+    set memory = malloc(size)
+    if memory == 0 { return 0 }
+    memset(memory 0 size)
+    set handle_table = (memory :i64)
+    return handle_table
+}
+
+// The address of the slot `index` sits in.
+fn slot_address: (index :i64) :ptr {
+    set table = (handle_table :ptr)
+    return advance(table index * slot_size())
+}
+
+// The block of the slot `index`, or null when the slot is free.
+fn slot_block: (index :i64) :ptr {
+    if handle_table == 0 { return (0 :ptr) }
+    set entry = slot_address(index)
+    return pointer(load_u64(entry))
+}
+
+// The slot a handle names, or -1 when it names none.
+fn handle_slot: (value :i64) :i64 {
+    if value <= 0 { return -1 }
+    set index = (value % generation_span()) - 1
+    if index < 0 { return -1 }
+    if index >= handle_slots() { return -1 }
+    return index
+}
+
+// The generation a handle names.
+fn handle_generation_of: (value :i64) :i64 {
+    return value / generation_span()
+}
+
+// The handle for the block in `slot`, with the generation of the slot.
+fn make_handle: (slot :i64, generation :i64) :i64 {
+    return generation * generation_span() + slot + 1
+}
+
+// A block marked as a handle of `kind`, in a free slot of the table.
+//
+// Returns the handle, or 0 when there is no slot left or no memory for the
+// block. The words are the payload of the block: the state of the resource
+// lives there.
+pub fn handle_block: (kind :i64, words :i64) :i64 {
+    if ensure_table() == 0 { return 0 }
+    set slot = 0 :i64 mut
+    set found = false :bool mut
+    while slot < handle_slots() {
+        if slot_block(slot) == 0 {
+            set found = true
+            break
+        }
+        set slot += 1
+    }
+    if !found { return 0 }
+
     set p = block(words + 2)
-    if p == 0 { return (0 :ptr) }
+    if p == 0 { return 0 }
     set base = p mut
     set base[0] = kind
     set base[1] = handle_magic()
-    return p
+
+    set generation = handle_generation mut
+    set handle_generation = generation + 1
+    set entry = slot_address(slot)
+    set address = (p :i64)
+    store_u64(entry address)
+    store_u64(advance(entry 8) generation)
+    return make_handle(slot generation)
 }
 
-// True when `value` is the address of a live handle block.
+// True when `value` is the handle of a live resource.
 pub fn is_handle: (value :i64) :bool {
-    if value == 0 { return false }
-    set p = (value :ptr)
-    if p == 0 { return false }
-    return rt_read_u64(rt_ptr_add(p 8)) == handle_magic()
+    return typed_handle(value 0) != 0
 }
 
-// The address of a handle, or null when the value is not one.
+// The address of the block of a handle, or null when the value is not one.
+//
+// The kind is not checked here: this is what a caller needs when it wants
+// the raw bytes of the block rather than its payload.
 pub fn handle_ptr: (value :i64) :ptr {
-    if !is_handle(value) { return (0 :ptr) }
-    return (value :ptr)
+    set index = handle_slot(value)
+    if index < 0 { return (0 :ptr) }
+    set block = slot_block(index)
+    if block == 0 { return (0 :ptr) }
+    if load_u64(advance(slot_address(index) 8)) != handle_generation_of(value) { return (0 :ptr) }
+    if load_u64(advance(block 8)) != handle_magic() { return (0 :ptr) }
+    return block
 }
 
-// The address of a handle of `kind`, or null when the value is not one.
-pub fn typed_handle: (value :i64, kind :i64) :ptr {
-    set p = handle_ptr(value)
-    if p == 0 { return (0 :ptr) }
-    if rt_read_u64(p) != kind { return (0 :ptr) }
-    return p
+// The handle of a resource of `kind`, or 0 when the value is not one.
+//
+// A kind of 0 asks for any kind of resource.
+pub fn typed_handle: (value :i64, kind :i64) :i64 {
+    set index = handle_slot(value)
+    if index < 0 { return 0 }
+    set block = slot_block(index)
+    if block == 0 { return 0 }
+    if load_u64(advance(slot_address(index) 8)) != handle_generation_of(value) { return 0 }
+    if load_u64(advance(block 8)) != handle_magic() { return 0 }
+    if kind != 0 {
+        if load_u64(block) != kind { return 0 }
+    }
+    return value
 }
 
 // The first word of the payload of a handle.
-pub fn payload_u64: (handle :ptr, index :i64) :i64 {
-    return rt_read_u64(rt_ptr_add(handle 16 + index * 8))
+pub fn payload_u64: (handle :i64, index :i64) :i64 {
+    set block = handle_ptr(handle)
+    if block == 0 { return 0 }
+    return load_u64(advance(block 16 + index * 8))
 }
 
 // Store a word in the payload of a handle.
-pub fn set_payload_u64: (handle :ptr, index :i64, value :i64) {
-    rt_write_u64(rt_ptr_add(handle 16 + index * 8) value)
+pub fn set_payload_u64: (handle :i64, index :i64, value :i64) {
+    set block = handle_ptr(handle)
+    if block == 0 { return }
+    store_u64(advance(block 16 + index * 8) value)
 }
 
-// Release a handle block.
+// Release a handle.
 //
-// The magic word is cleared first, so a handle that is closed twice does
-// not find a block that still claims to be one: the second close sees a
-// block that is not a handle and does nothing.
-pub fn release_handle: (handle :ptr) {
-    if handle == 0 { return }
-    rt_write_u64(rt_ptr_add(handle 8) 0)
-    release(handle)
+// The slot is emptied and the generation moves on, so the handle is dead
+// from here on: a second close finds a free slot and does nothing, and a
+// handle that was kept finds a generation that is not its own.
+pub fn release_handle: (handle :i64) {
+    set index = handle_slot(handle)
+    if index < 0 { return }
+    set block = slot_block(index)
+    if block == 0 { return }
+    if load_u64(advance(slot_address(index) 8)) != handle_generation_of(handle) { return }
+    store_u64(slot_address(index) 0)
+    store_u64(advance(slot_address(index) 8) 0)
+    release(block)
 }
 
 // ── Paths under a root ─────────────────────────────────────────────────────

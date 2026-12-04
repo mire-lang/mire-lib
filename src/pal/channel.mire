@@ -40,7 +40,7 @@ pub fn create: () :i64 {
     }
     host::set_payload_u64(block 0 reader)
     host::set_payload_u64(block 1 writer)
-    return (block :i64)
+    return block
 }
 
 // Send bytes over a channel. Returns the number of bytes sent.

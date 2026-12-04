@@ -40,7 +40,7 @@ pub fn open: (root :i64, path :&str) :i64 {
     }
     set address = (stream :i64)
     host::set_payload_u64(block 0 address)
-    return (block :i64)
+    return block
 }
 
 // Open the directory at `path`.
@@ -70,7 +70,7 @@ pub fn open_path: (path :&str) :i64 {
     }
     set address = (stream :i64)
     host::set_payload_u64(block 0 address)
-    return (block :i64)
+    return block
 }
 
 // Write the name of the next entry into `out` and return its length, or 0

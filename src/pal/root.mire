@@ -29,7 +29,7 @@ pub fn open: (path :&str) :i64 {
         return 0
     }
     host::set_payload_u64(handle 0 descriptor)
-    return (handle :i64)
+    return handle
 }
 
 // Close a root handle.

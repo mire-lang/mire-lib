@@ -87,7 +87,7 @@ pub fn from_bytes: (bytes :&str, length :i64) :i64 {
     }
     set address = (block :i64)
     host::set_payload_u64(handle 0 address)
-    return (handle :i64)
+    return handle
 }
 
 // The public key of a PEM file, as base64 text.
