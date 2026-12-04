@@ -6,6 +6,9 @@ All notable changes to the mire standard library.
 
 ### Changed
 
+- **The status report is the version and the entry points.** `mire::status()`
+  answers with the version and one entry point per namespace, with a one-line
+  help for each; `mire::version()` returns the version on its own.
 - **Handles are slots in a table.** A platform handle is now
   `generation * 65536 + (slot + 1)` over a fixed table, so a stale handle
   fails instead of naming a different resource. `host::handle_block` returns
