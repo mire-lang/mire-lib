@@ -24,6 +24,7 @@ fn name_offset: () :i64 { return 19 }
 pub fn open: (root :i64, path :&str) :i64 {
     set handle = host::typed_handle(root host::kind_root())
     if handle == 0 { return 0 }
+    if host::child_path_denied(path) { return 0 }
     set flags = host::o_rdonly() | host::o_directory() | host::o_cloexec()
     set mode = 0 :i64
     set descriptor = host::open_beneath(host::payload_u64(handle 0) path flags mode)

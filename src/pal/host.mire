@@ -266,14 +266,18 @@ pub fn seek_begin: () :i64 { return 0 }
 pub fn seek_current: () :i64 { return 1 }
 pub fn seek_end: () :i64 { return 2 }
 
-// The whence that matches an origin from the public surface.
+// The whence that matches an origin from the public surface, or -1 when the
+// origin is not one of the three.
 //
 // The origin is a narrow number on the way in and a wide one here, so the
-// comparison happens in the width the host works in.
+// comparison happens in the width the host works in. An origin that is
+// nothing is refused rather than folded into the first one: a seek to an
+// unknown place is a mistake, and POSIX would answer it with EINVAL.
 pub fn seek_whence: (origin :i64) :i64 {
+    if origin == 0 { return seek_begin() }
     if origin == 1 { return seek_current() }
     if origin == 2 { return seek_end() }
-    return seek_begin()
+    return -1
 }
 
 // True when a bit is set in a set of flags.
@@ -519,6 +523,21 @@ pub fn last_byte: (text :&str, byte :i64) :i64 {
     return -1
 }
 
+// The position of the first NUL byte in `text`, or -1.
+//
+// The length of a managed string is kept in the string itself, so the scan
+// sees every byte of it and not only the ones before the terminator.
+pub fn first_nul: (text :&str) :i64 {
+    set base = (text :ptr)
+    set length = str::len(text) mut
+    set index = 0 :i64 mut
+    while index < length {
+        if rt_read_u8(rt_ptr_add(base index)) == 0 { return index }
+        set index += 1
+    }
+    return -1
+}
+
 // The position of the first occurrence of `needle` in `text` at or after
 // `start`, or -1.
 pub fn find_from: (text :&str, needle :&str, start :i64) :i64 {
@@ -757,6 +776,24 @@ pub fn release_handle: (handle :i64) {
 // opened one component at a time. The walk never follows a symbolic link,
 // so a link inside the root that points outside it is a refusal rather
 // than a detour.
+
+// Whether a path may be resolved under a capability root.
+//
+// A root is the anchor for every path below it, so an absolute child path
+// would tell the kernel to ignore the directory descriptor and turn the
+// capability into a filesystem-wide handle. It is refused at the boundary,
+// where the caller can still be told why.
+pub fn child_path_denied: (path :&str) :bool {
+    if path == "" {
+        set_error(err_invalid() "missing child path")
+        return true
+    }
+    if byte_at(path 0) == 47 {
+        set_error(err_permission() "absolute child path denied by capability root")
+        return true
+    }
+    return false
+}
 
 // Open a path relative to a directory descriptor.
 //

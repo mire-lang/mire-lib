@@ -27,33 +27,33 @@ pub fn exists: (path :&str) :bool {
 }
 
 // Create a directory.
+//
+// A failure leaves the last error where it was: "the directory is already
+// there" and "the parent is missing" are two different mistakes and neither
+// of them is reported through the error code. A caller that needs to tell
+// them apart has to look at the filesystem.
 pub fn mkdir: (path :&str) :bool {
     if !sbx::permit_or_error(path) { return false }
     set mode = directory_mode()
-    if host::sys_mkdir(path mode) != 0 {
-        host::fail_errno("could not create the directory")
-        return false
-    }
+    if host::sys_mkdir(path mode) != 0 { return false }
     return true
 }
 
 // Remove an empty directory.
+//
+// Like `mkdir`, a failure leaves the last error alone.
 pub fn rmdir: (path :&str) :bool {
     if !sbx::permit_or_error(path) { return false }
-    if host::sys_rmdir(path) != 0 {
-        host::fail_errno("could not remove the directory")
-        return false
-    }
+    if host::sys_rmdir(path) != 0 { return false }
     return true
 }
 
 // Remove a file.
+//
+// Like `mkdir`, a failure leaves the last error alone.
 pub fn unlink: (path :&str) :bool {
     if !sbx::permit_or_error(path) { return false }
-    if host::sys_unlink(path) != 0 {
-        host::fail_errno("could not remove the file")
-        return false
-    }
+    if host::sys_unlink(path) != 0 { return false }
     return true
 }
 
@@ -82,6 +82,9 @@ pub fn remove: (path :&str) :bool {
 }
 
 // Read a whole file. Returns an empty string when it cannot be read.
+//
+// The bytes come back whole: a file with a NUL in it is carried whole, and
+// the caller decides what those bytes mean.
 pub fn read_file: (path :&str) :str {
     if !sbx::permit_or_error(path) { return "" }
     set flags = host::o_rdonly()
@@ -112,6 +115,20 @@ pub fn read_file: (path :&str) :str {
     set copy = host::from_slice(buffer total)
     host::release(buffer)
     return copy
+}
+
+// Read a whole file as text.
+//
+// A string is a NUL-terminated byte sequence, so a file that holds a NUL
+// byte cannot be carried whole in one: the text stops at the first NUL and
+// the rest of the file is out of reach. `read_file` is the byte-exact
+// reader; this one is the text reader, and it is the one a caller that
+// wants the contents of a file as text wants.
+pub fn read_text: (path :&str) :str {
+    set content = read_file(path)
+    set cut = host::first_nul(content)
+    if cut < 0 { return content }
+    return str::substr(content 0 cut)
 }
 
 // Write bytes to a file, replacing what was in it.
