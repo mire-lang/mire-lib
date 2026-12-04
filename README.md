@@ -1,4 +1,4 @@
-# mire v2.1.4-beta
+# mire v2.1.5-beta
 
 Standard library for the [Mire](https://github.com/mire-lang) programming language.
 
@@ -22,7 +22,7 @@ Standard library for the [Mire](https://github.com/mire-lang) programming langua
 ```toml
 # owl.toml
 [dependencies]
-    mire = "2.1.4-beta"
+    mire = "2.1.5-beta"
 ```
 
 ```mire
@@ -42,6 +42,26 @@ pub fn main: () {
 }
 ```
 
+## Status
+
+The package reports what it offers:
+
+```mire
+load mire
+use dasu(mire::status())
+```
+
+```
+Library: mire
+Version: 2.1.5-beta
+Entry points:
+  mire::vec::push::i64       append a value to a vector
+  mire::map::set::i64        write a value under a key
+  ...
+```
+
+`mire::version()` returns the version on its own.
+
 ## Design
 
 - **Nested function grouping**: `push::i64`, `get::i64`, `set::i64` — type suffixes for polymorphic operations. Overloads live under their type: `vec::pop::i64(...)`, `vec::with::capacity::i64(...)`.
@@ -49,6 +69,8 @@ pub fn main: () {
 - **Independent package**: does not require kioto as a dependency.
 - **Explicit module loading**: use `load mire::<module>`; each intermediate segment resolves to a directory listed in `[exports]` of `owl.toml`.
 - **The platform layer is `mire::pal`**: one file per category, one flat namespace. `load mire::pal::fs` brings in the filesystem bindings and nothing else; `load mire::pal` brings in every category. `mire::aux::pal` holds the older flat names and stays for compatibility.
+- **Every category has a `pal_` name as well**: `mire::pal::fs` and `mire::pal::pal_fs` are the same file. A category is a namespace of its own, so a program that has a module called `fs` ends up with two declarations under one canonical name and the compiler keeps one of them by load order — not always the one the caller meant. A program that has a module of its own for a category loads the `pal_` name of that category. `host` and `sbx` keep only their flat names: both carry state that belongs to the process rather than to a module, and two copies of either would be two sandboxes and two error channels.
+- **A handle is a number, not an address**: the platform layer keeps a table of 4096 slots, and a handle carries the slot it names and the generation that slot was given. A handle that outlives its resource names a slot whose generation has moved on, so it is dead rather than standing for whatever the slot holds now. The block behind a handle says what kind of resource it is, so a socket cannot be passed where a file belongs.
 - **One C symbol, one type**: the standard library, Kioto, Owl and the language server share the same C symbols, so they have to declare them the same way. `tools/check_extern_types.sh` reports a symbol that two packages declare differently.
 - **PAL-backed externs**: `mire::aux::pal` declares real runtime symbols (`rt_io_write`, `rt_io_read_all`, `pal_time_monotonic_ns`, ...). No fictitious `io_*` names.
 - **Standard streams live in `mire::std`**: `in`, `out` and `err`, or the flat `std::print` / `std::read_line` / `std::flush` forms. Reads are binary-safe and never truncate at a NUL: `byte()` returns `-1` at end of input, so EOF is distinguishable from a zero byte. `available()` answers from the runtime's own buffer first.
@@ -58,7 +80,9 @@ pub fn main: () {
 - **Owned optional/result handles**: values returned by `maybe` and `result` are runtime-owned pointers and must be released with the matching `free` function after their last use.
 - **No JSON or TOML codecs**: `ilogical::format` owns both formats in the
   ecosystem. This package ships no C parser and does not link `libm` for one.
-- **No `version()`**: version is tracked in `owl.toml` and the lockfile.
+- **The version is in the package, too**: `mire::version()` returns the
+  version this package declares, and `mire::status()` returns the version and
+  one entry point per namespace. The manifest carries the same version.
 
 ## Building
 

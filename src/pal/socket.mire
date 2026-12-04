@@ -129,7 +129,7 @@ pub fn connect: (host :&str, port :u16, flags :i32) :i64 {
         return 0
     }
     host::set_payload_u64(block 0 descriptor)
-    return (block :i64)
+    return block
 }
 
 // Send bytes. Returns the number of bytes sent, or -1 on error.

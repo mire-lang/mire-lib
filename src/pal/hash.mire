@@ -12,8 +12,8 @@ module hash
 
 load mire::str
 load mire::pal::host
-load mire::pal::encode
-load mire::pal::fs
+load mire::pal::pal_encode
+load mire::pal::pal_fs
 
 // The size of a SHA-256 digest.
 pub fn sha256_bytes: () :i64 { return 32 }
@@ -100,12 +100,12 @@ fn digest_hex: (message :&str, length :i64, size :i64, algorithm :i64) :str {
     set out = str::repeat("\0" size) :str mut
     set written = digest(message length out size size algorithm)
     if written < 0 { return "" }
-    return encode::hex(out size)
+    return pal_encode::hex(out size)
 }
 
 // The digest of a file, as hexadecimal text.
 fn file_hex: (path :&str, size :i64, algorithm :i64) :str {
-    set content = fs::read_file(path)
+    set content = pal_fs::read_file(path)
     if content == "" { return "" }
     return digest_hex(content str::len(content) size algorithm)
 }

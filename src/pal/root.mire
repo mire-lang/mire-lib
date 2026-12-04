@@ -12,10 +12,15 @@ module root
 
 load mire::str
 load mire::pal::host
+load mire::pal::sbx
 
 // Open `path` as a root. Returns a handle, or 0 when it cannot be opened.
+//
+// A root is an absolute-path entry point, so the sandbox has a say in it: a
+// root outside the capability root of the process is refused.
 pub fn open: (path :&str) :i64 {
     if path == "" { return 0 }
+    if !sbx::permit_or_error(path) { return 0 }
     set flags = host::o_rdonly() | host::o_directory() | host::o_cloexec()
     set mode = 0 :i64
     set descriptor = host::sys_open(path flags mode)
@@ -29,7 +34,7 @@ pub fn open: (path :&str) :i64 {
         return 0
     }
     host::set_payload_u64(handle 0 descriptor)
-    return (handle :i64)
+    return handle
 }
 
 // Close a root handle.
@@ -59,10 +64,6 @@ pub fn remove: (root :i64, path :&str) :bool {
 
     set trimmed = host::strip_trailing(path)
     set cut = host::last_byte(trimmed 47)
-    if cut < 0 {
-        host::set_error(host::err_invalid() "invalid rel_path")
-        return false
-    }
     set base = host::base_name(trimmed)
     if base == "" || base == "." || base == ".." {
         host::set_error(host::err_invalid() "invalid rel_path")
@@ -70,13 +71,15 @@ pub fn remove: (root :i64, path :&str) :bool {
     }
 
     // The parent is resolved inside the root, so a path that climbs out of
-    // it is refused before anything is removed.
-    set parent_fd = host::payload_u64(handle 0) mut
-    if cut > 0 {
+    // it is refused before anything is removed. A name with no separator in
+    // it is an entry of the root itself, and the root is its parent.
+    set root_fd = host::payload_u64(handle 0)
+    set parent_fd = root_fd mut
+    if cut >= 0 {
         set parent = str::substr(trimmed 0 cut)
         set flags = host::o_rdonly() | host::o_directory() | host::o_cloexec()
         set mode = 0 :i64
-        set parent_fd = host::open_beneath(host::payload_u64(handle 0) parent flags mode)
+        set parent_fd = host::open_beneath(root_fd parent flags mode)
         if parent_fd < 0 {
             host::set_error(host::err_io() "resolve parent")
             return false
@@ -101,6 +104,6 @@ pub fn remove: (root :i64, path :&str) :bool {
     } else {
         host::fail_errno("remove entry")
     }
-    if parent_fd != host::payload_u64(handle 0) { host::sys_close(parent_fd) }
+    if parent_fd != root_fd { host::sys_close(parent_fd) }
     return ok
 }

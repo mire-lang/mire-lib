@@ -137,7 +137,7 @@ pub fn adopt: (descriptor :i64, path :&str) :i64 {
         set address = (copy :i64)
         host::set_payload_u64(block 2 address)
     }
-    return (block :i64)
+    return block
 }
 
 // Accept a connection. Returns the socket handle of the client.
@@ -155,7 +155,7 @@ pub fn accept: (listener :i64) :i64 {
         return 0
     }
     host::set_payload_u64(block 0 opened)
-    return (block :i64)
+    return block
 }
 
 // Send bytes on a listener.
@@ -168,7 +168,7 @@ pub fn send: (listener :i64, data :&str, len :i64) :i64 {
     if len <= 0 { return 0 - 1 }
     set base = (data :ptr)
     if base == 0 { return 0 - 1 }
-    set peer = host::advance(handle peer_offset())
+    set peer = host::advance(host::handle_ptr(handle) peer_offset())
     set peer_length = host::payload_u64(handle 1)
     if peer_length <= 0 { return 0 - 1 }
     return host::sys_sendto(host::payload_u64(handle 0) base len 0 peer peer_length)
@@ -184,7 +184,7 @@ pub fn recv: (listener :i64, buf :&mut str, max_len :i64) :i64 {
     if max_len <= 0 { return 0 - 1 }
     set base = (buf :ptr)
     if base == 0 { return 0 - 1 }
-    set peer = host::advance(handle peer_offset())
+    set peer = host::advance(host::handle_ptr(handle) peer_offset())
     set length = host::block(1)
     if length == 0 { return 0 - 1 }
     // The length of the address is the room the listener has for it.

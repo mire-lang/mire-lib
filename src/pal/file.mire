@@ -37,6 +37,7 @@ fn create_mode: () :i64 { return 420 }
 pub fn open: (root :i64, path :&str, flags :i32) :i64 {
     set handle = host::typed_handle(root host::kind_root())
     if handle == 0 { return 0 }
+    if host::child_path_denied(path) { return 0 }
     set linux_flags = host::o_cloexec() mut
     if host::has_flag(flags 1) { set linux_flags = linux_flags | host::o_rdonly() }
     if host::has_flag(flags 2) { set linux_flags = linux_flags | host::o_wronly() }
@@ -46,42 +47,58 @@ pub fn open: (root :i64, path :&str, flags :i32) :i64 {
     set mode = 0 :i64 mut
     if host::has_flag(flags 4) { set mode = create_mode() }
     set descriptor = host::open_beneath(host::payload_u64(handle 0) path linux_flags mode)
-    if descriptor < 0 { return 0 }
+    if descriptor < 0 {
+        host::fail_errno("could not open the file")
+        return 0
+    }
     set block = host::handle_block(host::kind_file() 1)
     if block == 0 {
         host::sys_close(descriptor)
         return 0
     }
     host::set_payload_u64(block 0 descriptor)
-    return (block :i64)
+    return block
 }
 
 // Read up to `capacity` bytes into `buffer`. Returns the number of bytes
 // read, 0 at end of file.
+//
+// A capacity of zero reads nothing and is not a failure, which is what
+// POSIX says of it. A negative capacity is a mistake and is refused.
 pub fn read: (file :i64, buffer :&mut str, capacity :i64) :i64 {
     set handle = host::typed_handle(file host::kind_file())
     if handle == 0 { return 0 - 1 }
-    if capacity <= 0 { return 0 }
+    if capacity < 0 { return 0 - 1 }
+    if capacity == 0 { return 0 }
     set base = (buffer :ptr)
     if base == 0 { return 0 - 1 }
     return host::sys_read(host::payload_u64(handle 0) base capacity)
 }
 
 // Write `length` bytes. Returns the number of bytes written, or -1 on error.
+//
+// A length of zero writes nothing and is not a failure. A negative length
+// is a mistake and is refused.
 pub fn write: (file :i64, data :&str, length :i64) :i64 {
     set handle = host::typed_handle(file host::kind_file())
     if handle == 0 { return 0 - 1 }
-    if length <= 0 { return 0 }
+    if length < 0 { return 0 - 1 }
+    if length == 0 { return 0 }
     set base = (data :ptr)
     if base == 0 { return 0 - 1 }
     return host::sys_write(host::payload_u64(handle 0) base length)
 }
 
 // Move the file position. Returns the new position, or -1 on error.
+//
+// An origin that is none of the three is refused: there is no place to
+// move to, and a guess would put the position somewhere the caller did
+// not ask for.
 pub fn seek: (file :i64, offset :i64, origin :i32) :i64 {
     set handle = host::typed_handle(file host::kind_file())
     if handle == 0 { return 0 - 1 }
     set whence = host::seek_whence(origin)
+    if whence < 0 { return 0 - 1 }
     return host::sys_lseek(host::payload_u64(handle 0) offset whence)
 }
 
