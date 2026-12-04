@@ -140,9 +140,11 @@ fn start_with: (cmd :&str, args :vec[str], cwd :&str, merged :bool) :i64 {
         return 0
     }
     // The working directory of the child is a path the program reaches, so
-    // the sandbox has a say in it.
+    // the sandbox has a say in it. A directory the policy does not allow is
+    // a directory the child cannot use, and the status is the one a child
+    // that tried and failed would report.
     if cwd != "" && !sbx::permit(cwd) {
-        set last_exit_code = status_not_started()
+        set last_exit_code = status_bad_directory()
         return 0
     }
     set table = build_argv(cmd args)

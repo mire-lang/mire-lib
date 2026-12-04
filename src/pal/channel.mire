@@ -54,12 +54,17 @@ pub fn send: (ch :i64, data :&str, len :i64) :i64 {
 }
 
 // Receive bytes into `buf`. Returns the number of bytes read.
+//
+// A capacity of zero receives nothing and is not a failure, and neither is
+// a receive on a channel that is closed or was never open: the end of the
+// stream and a channel with nothing to give are the same answer, and a
+// caller that wants to tell them apart can wait on the channel first.
 pub fn recv: (ch :i64, buf :&mut str, cap :i64) :i64 {
     set handle = host::typed_handle(ch host::kind_channel())
-    if handle == 0 { return 0 - 1 }
-    if cap <= 0 { return 0 - 1 }
+    if handle == 0 { return 0 }
+    if cap <= 0 { return 0 }
     set base = (buf :ptr)
-    if base == 0 { return 0 - 1 }
+    if base == 0 { return 0 }
     return host::sys_read(host::payload_u64(handle 0) base cap)
 }
 
