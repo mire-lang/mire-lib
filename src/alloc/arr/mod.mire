@@ -32,4 +32,4 @@ pub fn reverse: () {
 }
 
 // ── join ────────────────────────────────────────────────────────
-pub fn join: (arr :ptr, count :i64, sep :ptr) :ptr { return pal::arr_join(arr, count, sep) }
+pub fn join: (arr :ptr, count :i64, sep :ptr) :str { return pal::arr_join(arr, count, sep) }
