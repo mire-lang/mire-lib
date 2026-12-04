@@ -42,6 +42,26 @@ pub fn main: () {
 }
 ```
 
+## Status
+
+The package reports what it offers:
+
+```mire
+load mire
+use dasu(mire::status())
+```
+
+```
+Library: mire
+Version: 2.1.5-beta
+Entry points:
+  mire::vec::push::i64       append a value to a vector
+  mire::map::set::i64        write a value under a key
+  ...
+```
+
+`mire::version()` returns the version on its own.
+
 ## Design
 
 - **Nested function grouping**: `push::i64`, `get::i64`, `set::i64` — type suffixes for polymorphic operations. Overloads live under their type: `vec::pop::i64(...)`, `vec::with::capacity::i64(...)`.
@@ -60,7 +80,9 @@ pub fn main: () {
 - **Owned optional/result handles**: values returned by `maybe` and `result` are runtime-owned pointers and must be released with the matching `free` function after their last use.
 - **No JSON or TOML codecs**: `ilogical::format` owns both formats in the
   ecosystem. This package ships no C parser and does not link `libm` for one.
-- **No `version()`**: version is tracked in `owl.toml` and the lockfile.
+- **The version is in the package, too**: `mire::version()` returns the
+  version this package declares, and `mire::status()` returns the version and
+  one entry point per namespace. The manifest carries the same version.
 
 ## Building
 
