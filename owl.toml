@@ -1,6 +1,6 @@
 [project]
 name = "mire"
-version = "2.1.4-beta"
+version = "2.1.5-beta"
 description = "Library for the Mire language - stdlib reorganization (beta)"
 entry = "src/lib.mire"
 
