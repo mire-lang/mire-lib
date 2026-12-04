@@ -70,7 +70,6 @@ mode = "strict"
 # runtime and the archive format; the libc names cover the platform calls.
 externs = [
   "rt_*",
-  "pal_*",
   "owl_archive_*",
   "malloc",
   "free",
