@@ -34,3 +34,51 @@ random = "random.mire"
 thread = "thread.mire"
 time = "time.mire"
 cpu = "cpu.mire"
+
+# The flat category names above are the ones a program reaches with
+# `mire::pal::fs` and `mire::pal::proc`. A category is a namespace of its
+# own, so a consumer that has a module of the same name (`fs`, `proc`,
+# `env`, `time`, `mem`, `cpu`, `hash`, ...) ends up with two declarations
+# under one canonical name, and the compiler keeps one of them by load
+# order. The two that survive are not the two the caller meant: one of them
+# is called with the other one's arguments.
+#
+# Every category is therefore published a second time under a `pal_` name.
+# The file is the same; the namespace is not, so `mire::pal::pal_proc::create`
+# and a consumer's own `proc::create` can live in the same program. A
+# program that has a module of its own for a category loads the `pal_` name
+# of that category, and only that one.
+#
+# `host` and `sbx` are the two exceptions, and they keep their flat name:
+# `host` is the internal bridge to libc and `sbx` is the sandbox policy, and
+# both carry state that belongs to the process rather than to a module. A
+# program that loaded either of them under two names would have two sandboxes
+# and two error channels, and the copy that was not the one the caller
+# reached would be the one that answered.
+pal_err = "err.mire"
+pal_backend = "backend.mire"
+pal_mem = "mem.mire"
+pal_secure = "secure.mire"
+pal_root = "root.mire"
+pal_file = "file.mire"
+pal_dir = "dir.mire"
+pal_fs = "fs.mire"
+pal_proc = "proc.mire"
+pal_process = "process.mire"
+pal_stdin = "stdin.mire"
+pal_tty = "tty.mire"
+pal_stdio = "stdio.mire"
+pal_io = "io.mire"
+pal_env = "env.mire"
+pal_socket = "socket.mire"
+pal_listener = "listener.mire"
+pal_unix = "unix.mire"
+pal_channel = "channel.mire"
+pal_secret = "secret.mire"
+pal_pubkey = "pubkey.mire"
+pal_hash = "hash.mire"
+pal_encode = "encode.mire"
+pal_random = "random.mire"
+pal_thread = "thread.mire"
+pal_time = "time.mire"
+pal_cpu = "cpu.mire"

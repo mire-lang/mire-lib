@@ -11,8 +11,8 @@ module pubkey
 
 load mire::str
 load mire::pal::host
-load mire::pal::encode
-load mire::pal::fs
+load mire::pal::pal_encode
+load mire::pal::pal_fs
 
 // The size of the public key of an ed25519 key pair.
 fn public_bytes: () :i64 { return 32 }
@@ -99,15 +99,15 @@ pub fn from_bytes: (bytes :&str, length :i64) :i64 {
 // An empty string is the answer when the file cannot be read or does not
 // hold a key.
 pub fn from_pem: (path :&str) :str {
-    if !fs::exists(path) { return "" }
-    set pem = fs::read_file(path)
+    if !pal_fs::exists(path) { return "" }
+    set pem = pal_fs::read_file(path)
     if str::len(pem) == 0 { return "" }
     set body = pem_body(pem)
-    set structure = encode::base64_decode(body)
+    set structure = pal_encode::base64_decode(body)
     set length = str::len(structure)
     if length < public_bytes() { return "" }
     set raw = str::substr(structure length - public_bytes() public_bytes())
-    return encode::base64(raw public_bytes())
+    return pal_encode::base64(raw public_bytes())
 }
 
 // Whether a signature over a file is the signature of a public key.
@@ -116,12 +116,12 @@ pub fn from_pem: (path :&str) :str {
 // file itself. A file that cannot be read, a key that is not one and a
 // signature of the wrong length are all a "no".
 pub fn verify_b64: (pubkey_b64 :&str, data_file :&str, signature_b64 :&str) :bool {
-    set key = encode::base64_decode(pubkey_b64)
+    set key = pal_encode::base64_decode(pubkey_b64)
     if str::len(key) != public_bytes() { return false }
-    set signature = encode::base64_decode(signature_b64)
+    set signature = pal_encode::base64_decode(signature_b64)
     if str::len(signature) != signature_bytes() { return false }
-    if !fs::exists(data_file) { return false }
-    set data = fs::read_file(data_file)
+    if !pal_fs::exists(data_file) { return false }
+    set data = pal_fs::read_file(data_file)
     return verify_bytes(key data signature)
 }
 
@@ -130,13 +130,13 @@ pub fn verify_b64: (pubkey_b64 :&str, data_file :&str, signature_b64 :&str) :boo
 // The public key is base64 text, the message is one file and the signature
 // is another.
 pub fn verify_file: (pubkey_b64 :&str, data_file :&str, signature_file :&str) :bool {
-    set key = encode::base64_decode(pubkey_b64)
+    set key = pal_encode::base64_decode(pubkey_b64)
     if str::len(key) != public_bytes() { return false }
-    if !fs::exists(signature_file) { return false }
-    set signature = fs::read_file(signature_file)
+    if !pal_fs::exists(signature_file) { return false }
+    set signature = pal_fs::read_file(signature_file)
     if str::len(signature) != signature_bytes() { return false }
-    if !fs::exists(data_file) { return false }
-    set data = fs::read_file(data_file)
+    if !pal_fs::exists(data_file) { return false }
+    set data = pal_fs::read_file(data_file)
     return verify_bytes(key data signature)
 }
 

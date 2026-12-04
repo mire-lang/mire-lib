@@ -16,7 +16,7 @@ load mire::str
 load mire::vec
 load mire::pal::host
 load mire::pal::sbx
-load mire::pal::channel
+load mire::pal::pal_channel
 
 // The exit status of the last process the platform layer waited for.
 //
@@ -74,6 +74,14 @@ fn wait_running: () :i64 { return 0 - 2 }
 // own code, 127 when the process could not be spawned and 126 when the
 // working directory was unusable.
 pub fn last_exit: () :i64 { return last_exit_code }
+
+// The same value under a name that cannot be shadowed.
+//
+// A package whose own module is also called `proc` gives its functions the
+// same `proc.` namespace the loader uses for this category. A call to
+// `last_exit` there reaches the package's own function instead of this one,
+// so the package has a name of its own to ask for the platform's answer.
+pub fn last_exit_status: () :i64 { return last_exit() }
 
 // Run `cmd` with `args` and capture its output. Blocks until the child is
 // done; the exit status is left for `last_exit`.
@@ -236,7 +244,7 @@ pub fn create: (cmd :&str, args :vec[str], flags :i64, stdin_ch :i64, stdout_ch 
 // The stream the program writes the child's input to.
 //
 // The handle is a channel the caller owns: it is closed with
-// `channel::close`, and closing it tells the child that nobody will write
+// `pal_channel::close`, and closing it tells the child that nobody will write
 // again. The stream is handed over rather than copied, so the child sees
 // the end of its input when the channel is closed. A child whose input was
 // not piped has no such stream, and the answer is zero.
@@ -308,6 +316,9 @@ pub fn close: (id :i64) {
     release_process(handle)
 }
 
+// `close` under a name a package's own `proc` module cannot shadow.
+pub fn close_child: (id :i64) { close(id) }
+
 // Wait for a process to end and return its status.
 //
 // The wait is a blocking one: the program holds until the child is done.
@@ -324,6 +335,9 @@ pub fn wait: (id :i64) :i64 {
     return status
 }
 
+// `wait` under a name a package's own `proc` module cannot shadow.
+pub fn wait_child: (id :i64) :i64 { return wait(id) }
+
 // End a process that is still running.
 //
 // The call sends the signal that asks a program to stop. The status of the
@@ -336,11 +350,17 @@ pub fn kill: (id :i64) :bool {
     return true
 }
 
+// `kill` under a name a package's own `proc` module cannot shadow.
+pub fn kill_child: (id :i64) :bool { return kill(id) }
+
 // The status of the last command the shell ran.
 //
 // It is -1 when no command has run yet, and the status the shell would
 // report otherwise.
 pub fn shell_status: () :i64 { return last_shell_status }
+
+// `shell_status` under a name a package's own `proc` module cannot shadow.
+pub fn shell_run_status: () :i64 { return shell_status() }
 
 // Run a command through the shell and capture its output.
 //
@@ -371,6 +391,9 @@ pub fn shell: (command :&str) :str {
     set last_shell_status = last_exit_code
     return output
 }
+
+// `shell` under a name a package's own `proc` module cannot shadow.
+pub fn shell_run: (command :&str) :str { return shell(command) }
 
 // The internals ──────────────────────────────────────────────────────────
 

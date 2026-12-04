@@ -39,6 +39,21 @@
 //   load mire::pal::fs
 //   load mire::pal::proc
 //
+// Every category is published twice: under its flat name above, and under a
+// `pal_` name of its own. A category is a namespace, so a program that has
+// a module called `fs` ends up with two declarations under one canonical
+// name, and the compiler keeps one of them by load order — not always the
+// one the caller meant. A program that has a module of its own for a
+// category loads the `pal_` name of that category:
+//
+//   load mire::pal::pal_fs
+//   load mire::pal::pal_proc
+//
+// `host` and `sbx` are the two exceptions, and they keep their flat name
+// only: both carry state that belongs to the process rather than to a
+// module, and two copies of either would be two sandboxes and two error
+// channels.
+//
 // The declarations name the symbols the machine actually provides: the
 // libc calls, reached through `mire::pal::host`, and the few runtime symbols
 // that have no libc equivalent. The runtime bindings - the managed
