@@ -20,30 +20,30 @@ load mire::pal::sbx
 // root outside the capability root of the process is refused.
 pub fn open: (path :&str) :i64 {
     if path == "" { return 0 }
-    if !sbx::permit_or_error(path) { return 0 }
-    set flags = host::o_rdonly() | host::o_directory() | host::o_cloexec()
+    if !mire::pal::sbx::permit_or_error(path) { return 0 }
+    set flags = mire::pal::host::o_rdonly() | mire::pal::host::o_directory() | mire::pal::host::o_cloexec()
     set mode = 0 :i64
-    set descriptor = host::sys_open(path flags mode)
+    set descriptor = mire::pal::host::sys_open(path flags mode)
     if descriptor < 0 {
-        host::fail_errno("could not open the root")
+        mire::pal::host::fail_errno("could not open the root")
         return 0
     }
-    set handle = host::handle_block(host::kind_root() 1)
+    set handle = mire::pal::host::handle_block(mire::pal::host::kind_root() 1)
     if handle == 0 {
-        host::sys_close(descriptor)
+        mire::pal::host::sys_close(descriptor)
         return 0
     }
-    host::set_payload_u64(handle 0 descriptor)
+    mire::pal::host::set_payload_u64(handle 0 descriptor)
     return handle
 }
 
 // Close a root handle.
 pub fn close: (root :i64) {
-    set handle = host::typed_handle(root host::kind_root())
+    set handle = mire::pal::host::typed_handle(root mire::pal::host::kind_root())
     if handle == 0 { return }
-    set descriptor = host::payload_u64(handle 0)
-    if descriptor >= 0 { host::sys_close(descriptor) }
-    host::release_handle(handle)
+    set descriptor = mire::pal::host::payload_u64(handle 0)
+    if descriptor >= 0 { mire::pal::host::sys_close(descriptor) }
+    mire::pal::host::release_handle(handle)
 }
 
 // Remove `path` relative to `root`.
@@ -52,58 +52,58 @@ pub fn close: (root :i64) {
 // is resolved inside the root and the entry itself is removed without
 // following it, so a link is removed rather than the file it points at.
 pub fn remove: (root :i64, path :&str) :bool {
-    set handle = host::typed_handle(root host::kind_root())
+    set handle = mire::pal::host::typed_handle(root mire::pal::host::kind_root())
     if handle == 0 {
-        host::set_error(host::err_invalid_handle() "bad root handle")
+        mire::pal::host::set_error(mire::pal::host::err_invalid_handle() "bad root handle")
         return false
     }
     if path == "" {
-        host::set_error(host::err_invalid() "bad rel_path")
+        mire::pal::host::set_error(mire::pal::host::err_invalid() "bad rel_path")
         return false
     }
 
-    set trimmed = host::strip_trailing(path)
-    set cut = host::last_byte(trimmed 47)
-    set base = host::base_name(trimmed)
+    set trimmed = mire::pal::host::strip_trailing(path)
+    set cut = mire::pal::host::last_byte(trimmed 47)
+    set base = mire::pal::host::base_name(trimmed)
     if base == "" || base == "." || base == ".." {
-        host::set_error(host::err_invalid() "invalid rel_path")
+        mire::pal::host::set_error(mire::pal::host::err_invalid() "invalid rel_path")
         return false
     }
 
     // The parent is resolved inside the root, so a path that climbs out of
     // it is refused before anything is removed. A name with no separator in
     // it is an entry of the root itself, and the root is its parent.
-    set root_fd = host::payload_u64(handle 0)
+    set root_fd = mire::pal::host::payload_u64(handle 0)
     set parent_fd = root_fd mut
     if cut >= 0 {
-        set parent = str::substr(trimmed 0 cut)
-        set flags = host::o_rdonly() | host::o_directory() | host::o_cloexec()
+        set parent = mire::str::substr(trimmed 0 cut)
+        set flags = mire::pal::host::o_rdonly() | mire::pal::host::o_directory() | mire::pal::host::o_cloexec()
         set mode = 0 :i64
-        set parent_fd = host::open_beneath(root_fd parent flags mode)
+        set parent_fd = mire::pal::host::open_beneath(root_fd parent flags mode)
         if parent_fd < 0 {
-            host::set_error(host::err_io() "resolve parent")
+            mire::pal::host::set_error(mire::pal::host::err_io() "resolve parent")
             return false
         }
     }
 
     // A directory is removed with the flag that says so; anything else is
     // removed as it is.
-    set flags = host::at_removedir() mut
-    set directory_flags = host::o_rdonly() | host::o_directory() | host::o_nofollow()
+    set flags = mire::pal::host::at_removedir() mut
+    set directory_flags = mire::pal::host::o_rdonly() | mire::pal::host::o_directory() | mire::pal::host::o_nofollow()
     set mode = 0 :i64
-    set probe = host::sys_openat(parent_fd base directory_flags mode)
+    set probe = mire::pal::host::sys_openat(parent_fd base directory_flags mode)
     if probe >= 0 {
-        host::sys_close(probe)
+        mire::pal::host::sys_close(probe)
     } else {
         set flags = 0
     }
 
     set ok = false :bool mut
-    if host::sys_unlinkat(parent_fd base flags) == 0 {
+    if mire::pal::host::sys_unlinkat(parent_fd base flags) == 0 {
         set ok = true
     } else {
-        host::fail_errno("remove entry")
+        mire::pal::host::fail_errno("remove entry")
     }
-    if parent_fd != root_fd { host::sys_close(parent_fd) }
+    if parent_fd != root_fd { mire::pal::host::sys_close(parent_fd) }
     return ok
 }

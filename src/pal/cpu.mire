@@ -19,13 +19,13 @@ load mire::pal::host
 // library, and a number that depends on which C library the program was
 // built against is a number worth avoiding.
 pub fn count: () :i64 {
-    set text = host::read_file("/proc/cpuinfo")
+    set text = mire::pal::host::read_file("/proc/cpuinfo")
     if text == "" { return 1 }
     set total = 0 :i64 mut
-    set found = host::find_from(text "processor" 0) mut
+    set found = mire::pal::host::find_from(text "processor" 0) mut
     while found >= 0 {
         set total += 1
-        set found = host::find_from(text "processor" found + 1)
+        set found = mire::pal::host::find_from(text "processor" found + 1)
     }
     if total == 0 { return 1 }
     return total
@@ -37,7 +37,7 @@ pub fn count: () :i64 {
 // spent running: a process that waits for the disk uses no CPU while it
 // waits.
 pub fn time_ms: () :i64 {
-    set nanoseconds = host::clock_ns(2)
+    set nanoseconds = mire::pal::host::clock_ns(2)
     if nanoseconds < 0 { return 0 }
     return nanoseconds / 1000000
 }
@@ -48,34 +48,34 @@ pub fn time_ms: () :i64 {
 // the user and system time it has used, the peak resident set it has had,
 // and the context switches it has caused and suffered.
 pub fn snapshot: () :str {
-    set status = host::read_file("/proc/self/status")
-    set stat = host::read_file("/proc/self/stat")
+    set status = mire::pal::host::read_file("/proc/self/status")
+    set stat = mire::pal::host::read_file("/proc/self/stat")
     set user_ms = user_time_ms(stat)
     set system_ms = system_time_ms(stat)
     set total_ms = user_ms + system_ms
-    set peak_kb = host::field_value(status "VmHWM")
-    set voluntary = host::field_value(status "voluntary_ctxt_switches")
-    set involuntary = host::field_value(status "nonvoluntary_ctxt_switches")
+    set peak_kb = mire::pal::host::field_value(status "VmHWM")
+    set voluntary = mire::pal::host::field_value(status "voluntary_ctxt_switches")
+    set involuntary = mire::pal::host::field_value(status "nonvoluntary_ctxt_switches")
 
     set out = "{\"user_ms\":" :str mut
-    set text = str::from::i64(user_ms) mut
-    set out = str::concat(out text)
-    set out = str::concat(out ",\"system_ms\":")
-    set text = str::from::i64(system_ms)
-    set out = str::concat(out text)
-    set out = str::concat(out ",\"total_ms\":")
-    set text = str::from::i64(total_ms)
-    set out = str::concat(out text)
-    set out = str::concat(out ",\"max_rss_kb\":")
-    set text = str::from::i64(peak_kb)
-    set out = str::concat(out text)
-    set out = str::concat(out ",\"voluntary_cs\":")
-    set text = str::from::i64(voluntary)
-    set out = str::concat(out text)
-    set out = str::concat(out ",\"involuntary_cs\":")
-    set text = str::from::i64(involuntary)
-    set out = str::concat(out text)
-    set out = str::concat(out "}")
+    set text = mire::str::from::i64(user_ms) mut
+    set out = mire::str::concat(out text)
+    set out = mire::str::concat(out ",\"system_ms\":")
+    set text = mire::str::from::i64(system_ms)
+    set out = mire::str::concat(out text)
+    set out = mire::str::concat(out ",\"total_ms\":")
+    set text = mire::str::from::i64(total_ms)
+    set out = mire::str::concat(out text)
+    set out = mire::str::concat(out ",\"max_rss_kb\":")
+    set text = mire::str::from::i64(peak_kb)
+    set out = mire::str::concat(out text)
+    set out = mire::str::concat(out ",\"voluntary_cs\":")
+    set text = mire::str::from::i64(voluntary)
+    set out = mire::str::concat(out text)
+    set out = mire::str::concat(out ",\"involuntary_cs\":")
+    set text = mire::str::from::i64(involuntary)
+    set out = mire::str::concat(out text)
+    set out = mire::str::concat(out "}")
     return out
 }
 
@@ -89,17 +89,17 @@ fn ticks_per_second: () :i64 { return 100 }
 // The user time of the process, in milliseconds.
 fn user_time_ms: (stat :&str) :i64 {
     set fields = stat_fields(stat)
-    if vec::len(fields) < 12 { return 0 }
-    set value = vec::get::str(fields 11)
-    return str::to::i64(value) * 1000 / ticks_per_second()
+    if mire::vec::len(fields) < 12 { return 0 }
+    set value = mire::vec::get::str(fields 11)
+    return mire::str::to::i64(value) * 1000 / ticks_per_second()
 }
 
 // The system time of the process, in milliseconds.
 fn system_time_ms: (stat :&str) :i64 {
     set fields = stat_fields(stat)
-    if vec::len(fields) < 13 { return 0 }
-    set value = vec::get::str(fields 12)
-    return str::to::i64(value) * 1000 / ticks_per_second()
+    if mire::vec::len(fields) < 13 { return 0 }
+    set value = mire::vec::get::str(fields 12)
+    return mire::str::to::i64(value) * 1000 / ticks_per_second()
 }
 
 // The fields of `/proc/self/stat` that follow the command name.
@@ -108,9 +108,9 @@ fn system_time_ms: (stat :&str) :i64 {
 // parentheses, so the fields are counted from the last closing parenthesis
 // rather than from the start of the line.
 fn stat_fields: (stat :&str) :vec[str] {
-    set cut = host::last_byte(stat 41)
+    set cut = mire::pal::host::last_byte(stat 41)
     if cut < 0 { return [] :vec[str] }
-    set tail_len = str::len(stat) - cut - 1
-    set tail = str::substr(stat cut + 1 tail_len)
-    return str::split(tail " ")
+    set tail_len = mire::str::len(stat) - cut - 1
+    set tail = mire::str::substr(stat cut + 1 tail_len)
+    return mire::str::split(tail " ")
 }

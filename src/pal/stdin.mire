@@ -6,8 +6,8 @@
 // The buffer belongs to the caller and has to be big enough for the bytes
 // that arrive:
 //
-//   set buffer = str::repeat("\0" 4096) :str mut
-//   set count = pal::stdin::read(buffer 4096)
+//   set buffer = mire::str::repeat("\0" 4096) :str mut
+//   set count = mire::pal::stdin::read(buffer 4096)
 
 module stdin
 
@@ -27,10 +27,10 @@ pub fn read: (buffer :&mut str, capacity :i64) :i64 {
     if base == 0 { return 0 }
     set received = 0 :i64 mut
     while true {
-        set received = host::sys_read(input_descriptor() base capacity)
+        set received = mire::pal::host::sys_read(input_descriptor() base capacity)
         if received < 0 {
             // A signal interrupted the read: try again.
-            if host::errno() == 4 { continue }
+            if mire::pal::host::errno() == 4 { continue }
             return 0 - 1
         }
         break
@@ -50,25 +50,25 @@ pub fn wait: (timeout_ms :i64) :i64 {
     set timeout = timeout_ms mut
     if timeout < 0 { set timeout = 0 - 1 }
     if timeout > 2147483647 { set timeout = 2147483647 }
-    set descriptor_block = host::block(1)
+    set descriptor_block = mire::pal::host::block(1)
     if descriptor_block == 0 { return 0 - 1 }
     // struct pollfd is a descriptor, the events it waits for and the events
     // that happened: three 16-bit fields after the descriptor, on every
     // 64-bit Linux C library.
-    host::store_u32(descriptor_block input_descriptor())
-    host::store_u8(host::advance(descriptor_block 4) 1)
-    set result = host::sys_poll(descriptor_block 1 timeout)
+    mire::pal::host::store_u32(descriptor_block input_descriptor())
+    mire::pal::host::store_u8(mire::pal::host::advance(descriptor_block 4) 1)
+    set result = mire::pal::host::sys_poll(descriptor_block 1 timeout)
     if result < 0 {
-        host::release(descriptor_block)
+        mire::pal::host::release(descriptor_block)
         return 0 - 1
     }
     if result == 0 {
-        host::release(descriptor_block)
+        mire::pal::host::release(descriptor_block)
         return 0
     }
     // The events that happened are the third field.
-    set happened = host::load_u8(host::advance(descriptor_block 6))
-    host::release(descriptor_block)
+    set happened = mire::pal::host::load_u8(mire::pal::host::advance(descriptor_block 6))
+    mire::pal::host::release(descriptor_block)
     // POLLIN is 1 and POLLHUP is 16: either of them means there is
     // something to read.
     if (happened & 1) != 0 { return 1 }
@@ -77,4 +77,4 @@ pub fn wait: (timeout_ms :i64) :i64 {
 }
 
 // True when standard input is a terminal.
-pub fn is_tty: () :bool { return host::sys_isatty(input_descriptor()) == 1 }
+pub fn is_tty: () :bool { return mire::pal::host::sys_isatty(input_descriptor()) == 1 }

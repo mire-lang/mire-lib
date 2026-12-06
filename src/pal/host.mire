@@ -148,7 +148,7 @@ extern fn setsockopt: (fd :i64, level :i64, name :i64, value :ptr, length :i64) 
 //
 // A foreign symbol keeps the name the C library gives it, so it cannot be
 // renamed to carry the name of the module that declares it. A category that
-// lives in another file therefore cannot call `open` as `host::open`: the
+// lives in another file therefore cannot call `open` as `mire::pal::host::open`: the
 // wrapper below is what it calls, and the wrapper is a function of this
 // module like any other.
 //
@@ -321,7 +321,7 @@ set last_message = "" mut
 // Record the error the call that just failed produced.
 pub fn set_error: (code :i64, message :&str) {
     set last_code = code
-    set last_message = str::copy(message)
+    set last_message = mire::str::copy(message)
 }
 
 // The code of the last error. 0 when the last call succeeded.
@@ -332,7 +332,7 @@ pub fn error_code: () :i64 { return last_code }
 // The copy keeps the global alive: a string read out of a global is moved
 // out of it, and the caller would release the very string the global still
 // points at.
-pub fn error_message: () :str { return str::copy(last_message) }
+pub fn error_message: () :str { return mire::str::copy(last_message) }
 
 // Forget the last error.
 pub fn clear_error: () {
@@ -496,7 +496,7 @@ pub fn from_slice: (source :ptr, length :i64) :str {
 // A managed string cannot be handed over that way — the runtime may move
 // it — so the bytes are copied into a block of their own.
 pub fn cstr_copy: (value :&str) :ptr {
-    set length = str::len(value)
+    set length = mire::str::len(value)
     set block = allocate(length + 1)
     if block == 0 { return (0 :ptr) }
     set source = (value :ptr)
@@ -515,7 +515,7 @@ pub fn byte_at: (text :&str, index :i64) :i64 {
 // The position of the last occurrence of `byte` in `text`, or -1.
 pub fn last_byte: (text :&str, byte :i64) :i64 {
     set base = (text :ptr)
-    set index = str::len(text) - 1 mut
+    set index = mire::str::len(text) - 1 mut
     while index >= 0 {
         if rt_read_u8(rt_ptr_add(base index)) == byte { return index }
         set index -= 1
@@ -529,7 +529,7 @@ pub fn last_byte: (text :&str, byte :i64) :i64 {
 // sees every byte of it and not only the ones before the terminator.
 pub fn first_nul: (text :&str) :i64 {
     set base = (text :ptr)
-    set length = str::len(text) mut
+    set length = mire::str::len(text) mut
     set index = 0 :i64 mut
     while index < length {
         if rt_read_u8(rt_ptr_add(base index)) == 0 { return index }
@@ -541,8 +541,8 @@ pub fn first_nul: (text :&str) :i64 {
 // The position of the first occurrence of `needle` in `text` at or after
 // `start`, or -1.
 pub fn find_from: (text :&str, needle :&str, start :i64) :i64 {
-    set text_len = str::len(text) mut
-    set needle_len = str::len(needle) mut
+    set text_len = mire::str::len(text) mut
+    set needle_len = mire::str::len(needle) mut
     if needle_len == 0 { return start }
     if start < 0 { set start = 0 }
     if start + needle_len > text_len { return -1 }
@@ -817,11 +817,11 @@ pub fn open_beneath: (root_fd :i64, path :&str, flags :i64, mode :i64) :i64 {
     }
     set current = root_fd mut
     set seen = 0 :i64 mut
-    set components = str::split(path "/")
-    set count = vec::len(components) mut
+    set components = mire::str::split(path "/")
+    set count = mire::vec::len(components) mut
     set index = 0 :i64 mut
     while index < count {
-        set part = vec::get::str(components index)
+        set part = mire::vec::get::str(components index)
         set index += 1
         if part == "" { continue }
         if part == "." { continue }
@@ -850,12 +850,12 @@ pub fn open_beneath: (root_fd :i64, path :&str, flags :i64, mode :i64) :i64 {
 
 // The number of components of a path that name something.
 fn component_count: (path :&str) :i64 {
-    set components = str::split(path "/")
-    set count = vec::len(components) mut
+    set components = mire::str::split(path "/")
+    set count = mire::vec::len(components) mut
     set index = 0 :i64 mut
     set total = 0 :i64 mut
     while index < count {
-        set part = vec::get::str(components index)
+        set part = mire::vec::get::str(components index)
         set index += 1
         if part == "" { continue }
         if part == "." { continue }
@@ -907,14 +907,14 @@ pub fn current_dir: () :str {
 // `/proc/self/status`) are a list of `key: value` lines, and the value is a
 // number that ends at the end of the line.
 pub fn field_value: (text :&str, key :&str) :i64 {
-    set found = str::index(text key)
+    set found = mire::str::index(text key)
     if found < 0 { return 0 }
-    set key_len = str::len(key)
-    set tail_len = str::len(text) - found - key_len
-    set rest = str::substr(text found + key_len tail_len)
+    set key_len = mire::str::len(key)
+    set tail_len = mire::str::len(text) - found - key_len
+    set rest = mire::str::substr(text found + key_len tail_len)
     // The colon and the spaces that follow it are not part of the number.
     set index = 0 :i64 mut
-    set total = str::len(rest) mut
+    set total = mire::str::len(rest) mut
     while index < total {
         set character = byte_at(rest index)
         if character == 58 || character == 32 || character == 9 {
@@ -923,8 +923,8 @@ pub fn field_value: (text :&str, key :&str) :i64 {
         }
         break
     }
-    set number = str::substr(rest index total - index)
-    return str::to::i64(number)
+    set number = mire::str::substr(rest index total - index)
+    return mire::str::to::i64(number)
 }
 
 // ── Waiting for a descriptor ───────────────────────────────────────────────
@@ -1059,11 +1059,11 @@ pub fn real_path: (path :&str) :str {
 // path: the caller gets an empty string and knows the path was malformed.
 pub fn normalize: (path :&str) :str {
     set out = "" :str mut
-    set segments = str::split(path "/")
-    set count = vec::len(segments) mut
+    set segments = mire::str::split(path "/")
+    set count = mire::vec::len(segments) mut
     set index = 0 :i64 mut
     while index < count {
-        set part = vec::get::str(segments index)
+        set part = mire::vec::get::str(segments index)
         set index += 1
         if part == "" { continue }
         if part == "." { continue }
@@ -1071,14 +1071,14 @@ pub fn normalize: (path :&str) :str {
             // Climbing above the filesystem root is a refusal.
             if out == "" { return "" }
             set cut = last_byte(out 47)
-            set out = str::substr(out 0 cut)
+            set out = mire::str::substr(out 0 cut)
             continue
         }
         if out == "" {
-            set out = str::concat("/" part)
+            set out = mire::str::concat("/" part)
         } else {
-            set out = str::concat(out "/")
-            set out = str::concat(out part)
+            set out = mire::str::concat(out "/")
+            set out = mire::str::concat(out part)
         }
     }
     if out == "" { return "/" }
@@ -1090,14 +1090,14 @@ pub fn normalize: (path :&str) :str {
 // The comparison is on whole segments: `/srv/projectile` is not below
 // `/srv/project`, even though it starts with the same characters.
 pub fn under: (root :&str, path :&str) :bool {
-    set root_len = str::len(root) mut
+    set root_len = mire::str::len(root) mut
     if root_len == 0 { return false }
-    set path_len = str::len(path) mut
+    set path_len = mire::str::len(path) mut
     if path_len < root_len { return false }
-    set head = str::substr(path 0 root_len)
+    set head = mire::str::substr(path 0 root_len)
     if head != root { return false }
     if path_len == root_len { return true }
-    set tail = str::substr(path root_len 1)
+    set tail = mire::str::substr(path root_len 1)
     return tail == "/"
 }
 
@@ -1105,8 +1105,8 @@ pub fn under: (root :&str, path :&str) :bool {
 pub fn base_name: (path :&str) :str {
     set cut = last_byte(path 47)
     if cut < 0 { return path }
-    set tail_len = str::len(path) - cut - 1
-    return str::substr(path cut + 1 tail_len)
+    set tail_len = mire::str::len(path) - cut - 1
+    return mire::str::substr(path cut + 1 tail_len)
 }
 
 // The directory of a path: the part before the last `/`.
@@ -1114,7 +1114,7 @@ pub fn dir_name: (path :&str) :str {
     set cut = last_byte(path 47)
     if cut < 0 { return "." }
     if cut == 0 { return "/" }
-    return str::substr(path 0 cut)
+    return mire::str::substr(path 0 cut)
 }
 
 // The extension of a path, without the dot.
@@ -1125,18 +1125,18 @@ pub fn dir_name: (path :&str) :str {
 pub fn extension: (path :&str) :str {
     set dot = last_byte(path 46)
     if dot <= 0 { return "" }
-    set tail_len = str::len(path) - dot - 1
-    return str::substr(path dot + 1 tail_len)
+    set tail_len = mire::str::len(path) - dot - 1
+    return mire::str::substr(path dot + 1 tail_len)
 }
 
 // The path with its trailing separator removed.
 pub fn strip_trailing: (path :&str) :str {
-    set length = str::len(path) mut
+    set length = mire::str::len(path) mut
     while length > 1 {
         if byte_at(path length - 1) != 47 { break }
         set length -= 1
     }
-    return str::substr(path 0 length)
+    return mire::str::substr(path 0 length)
 }
 
 // A number written in octal, as `chmod(1)` takes it.
@@ -1147,7 +1147,7 @@ pub fn strip_trailing: (path :&str) :str {
 pub fn octal: (text :&str) :i64 {
     set value = 0 :i64 mut
     set index = 0 :i64 mut
-    set total = str::len(text) mut
+    set total = mire::str::len(text) mut
     while index < total {
         set character = byte_at(text index)
         if character < 48 || character > 55 { break }

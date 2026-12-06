@@ -13,14 +13,27 @@ All notable changes to the mire standard library.
   `generation * 65536 + (slot + 1)` over a fixed table, so a stale handle
   fails instead of naming a different resource. `host::handle_block` returns
   an `i64` and zero means failure.
-- **Every category answers to a `pal_` name as well.** `mire::pal::fs` and
-  `mire::pal::pal_fs` name the same category, so the flat file layout is
-  available under both spellings.
+- **A category keeps its short name unless another module claimed it first.**
+  `mire::pal::fs` and a package's own `fs` both ask for the short name `fs`.
+  The first one loaded keeps it; the other is assigned its canonical path
+  (`pal.fs`, `kioto.fs`, ...) and the loader warns about the duplicate. Both
+  are reachable: the short form follows load order, and the canonical path
+  always names the module it spells.
 - **The sandbox root is the directory the program started in.** A program
   that changes directory does not thereby widen the sandbox.
 - **The platform calls live in the package that owns them.** The runtime
   bindings stay in `mire::aux::pal`; the categories of `mire::pal` are the
   canonical home.
+- **`mire::aux::pal` no longer loads `mire::runtime::math`.** A load claims
+  the short name of the module it names, and this module is loaded by nearly
+  every program, so it used to take the name `math` away from the packages
+  that have a module called `math` before they could claim it themselves. A
+  program that wants the numeric services asks for them by name:
+  `load mire::runtime::math`.
+- **The floating-point helpers are gone from `mire::aux::pal`.**
+  `math_abs_f64`, `math_sqrt_f64` and `math_pow_f64` wrapped the runtime's
+  floating-point routines and had no callers; the routines themselves live in
+  `mire::runtime::math`, which is where a program reaches them now.
 
 ### Added
 

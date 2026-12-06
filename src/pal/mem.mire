@@ -1,8 +1,8 @@
 // Memory - the platform layer, in Mire.
 //
 // The platform layer owns the raw memory of a program: the blocks it hands
-// out are released with `free`, and a block that came from `secure::alloc`
-// is released with `secure::free` so the allocator can wipe it first.
+// out are released with `free`, and a block that came from `mire::pal::secure::alloc`
+// is released with `mire::pal::secure::free` so the allocator can wipe it first.
 //
 // These are the platform allocator, not the managed allocator the language
 // runtime uses for Mire strings and collections. A program that manages its
@@ -26,24 +26,24 @@ fn mapping_flags: () :i64 { return 16418 }
 
 // Allocate raw memory. Returns null on failure.
 pub fn alloc: (size :i64) :ptr {
-    set block = host::allocate(size)
+    set block = mire::pal::host::allocate(size)
     if block == 0 {
-        host::set_error(host::err_no_mem() "out of memory")
+        mire::pal::host::set_error(mire::pal::host::err_no_mem() "out of memory")
     }
     return block
 }
 
 // Resize a block. Returns null on failure; the old block is untouched then.
 pub fn realloc: (p :ptr, new_size :i64) :ptr {
-    set grown = host::grow(p new_size)
+    set grown = mire::pal::host::grow(p new_size)
     if grown == 0 {
-        host::set_error(host::err_no_mem() "out of memory")
+        mire::pal::host::set_error(mire::pal::host::err_no_mem() "out of memory")
     }
     return grown
 }
 
 // Release a block.
-pub fn free: (p :ptr) { host::release(p) }
+pub fn free: (p :ptr) { mire::pal::host::release(p) }
 
 // Reserve a region of memory. Returns null on failure.
 //
@@ -52,14 +52,14 @@ pub fn free: (p :ptr) { host::release(p) }
 // used.
 pub fn reserve: (size :i64) :ptr {
     if size <= 0 {
-        host::set_error(host::err_invalid() "invalid virtual memory reservation size")
-        return host::null_ptr()
+        mire::pal::host::set_error(mire::pal::host::err_invalid() "invalid virtual memory reservation size")
+        return mire::pal::host::null_ptr()
     }
-    set region = host::sys_mmap(host::null_ptr() size protection() mapping_flags() 0 - 1 0)
+    set region = mire::pal::host::sys_mmap(mire::pal::host::null_ptr() size protection() mapping_flags() 0 - 1 0)
     set address = (region :i64)
     if address == 0 - 1 {
-        host::set_error(host::err_io() "virtual memory reservation failed")
-        return host::null_ptr()
+        mire::pal::host::set_error(mire::pal::host::err_io() "virtual memory reservation failed")
+        return mire::pal::host::null_ptr()
     }
     return region
 }
@@ -67,11 +67,11 @@ pub fn reserve: (size :i64) :ptr {
 // Release a reserved region.
 pub fn release: (region :ptr, size :i64) :bool {
     if region == 0 || size <= 0 {
-        host::set_error(host::err_invalid() "invalid virtual memory region")
+        mire::pal::host::set_error(mire::pal::host::err_invalid() "invalid virtual memory region")
         return false
     }
-    if host::sys_munmap(region size) != 0 {
-        host::fail_errno("virtual memory release failed")
+    if mire::pal::host::sys_munmap(region size) != 0 {
+        mire::pal::host::fail_errno("virtual memory release failed")
         return false
     }
     return true
@@ -79,23 +79,23 @@ pub fn release: (region :ptr, size :i64) :bool {
 
 // Total memory of the machine.
 pub fn total: () :i64 {
-    set text = host::read_file("/proc/meminfo")
+    set text = mire::pal::host::read_file("/proc/meminfo")
     if text == "" { return 0 }
-    return host::field_value(text "MemTotal") * 1024
+    return mire::pal::host::field_value(text "MemTotal") * 1024
 }
 
 // Memory still available on the machine.
 pub fn available: () :i64 {
-    set text = host::read_file("/proc/meminfo")
+    set text = mire::pal::host::read_file("/proc/meminfo")
     if text == "" { return 0 }
-    return host::field_value(text "MemAvailable") * 1024
+    return mire::pal::host::field_value(text "MemAvailable") * 1024
 }
 
 // Memory used by the process.
 pub fn process: () :i64 {
-    set text = host::read_file("/proc/self/status")
+    set text = mire::pal::host::read_file("/proc/self/status")
     if text == "" { return 0 }
-    return host::field_value(text "VmRSS") * 1024
+    return mire::pal::host::field_value(text "VmRSS") * 1024
 }
 
 // Resident memory of the process, in bytes.
@@ -124,13 +124,13 @@ pub fn format: (bytes :i64) :str {
     set fraction = scaled % 10
 
     set out = sign :str mut
-    set number = str::from::i64(whole) mut
-    set out = str::concat(out number)
-    set out = str::concat(out ".")
-    set number = str::from::i64(fraction)
-    set out = str::concat(out number)
-    set out = str::concat(out " ")
-    set out = str::concat(out unit_name(unit))
+    set number = mire::str::from::i64(whole) mut
+    set out = mire::str::concat(out number)
+    set out = mire::str::concat(out ".")
+    set number = mire::str::from::i64(fraction)
+    set out = mire::str::concat(out number)
+    set out = mire::str::concat(out " ")
+    set out = mire::str::concat(out unit_name(unit))
     return out
 }
 

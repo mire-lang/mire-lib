@@ -12,8 +12,8 @@ module hash
 
 load mire::str
 load mire::pal::host
-load mire::pal::pal_encode
-load mire::pal::pal_fs
+load mire::pal::encode
+load mire::pal::fs
 
 // The size of a SHA-256 digest.
 pub fn sha256_bytes: () :i64 { return 32 }
@@ -53,7 +53,7 @@ fn digest: (message :&str, length :i64, buffer :&mut str, capacity :i64, size :i
     set out = (buffer :ptr)
     if out == 0 { return 0 - 1 }
     if sodium_init() < 0 {
-        host::set_error(host::err_io() "the cryptography library is not usable")
+        mire::pal::host::set_error(mire::pal::host::err_io() "the cryptography library is not usable")
         return 0 - 1
     }
     set status = 0 :i32 mut
@@ -63,7 +63,7 @@ fn digest: (message :&str, length :i64, buffer :&mut str, capacity :i64, size :i
         set status = crypto_hash_sha512(out text length)
     }
     if status != 0 {
-        host::set_error(host::err_io() "the digest could not be made")
+        mire::pal::host::set_error(mire::pal::host::err_io() "the digest could not be made")
         return 0 - 1
     }
     return size
@@ -74,12 +74,12 @@ fn digest: (message :&str, length :i64, buffer :&mut str, capacity :i64, size :i
 // The text is the lower case hexadecimal of the raw digest, two digits for
 // every byte, so a SHA-256 digest is sixty-four characters long.
 pub fn sha256_hex: (message :&str) :str {
-    return digest_hex(message str::len(message) sha256_bytes() 1)
+    return digest_hex(message mire::str::len(message) sha256_bytes() 1)
 }
 
 // The SHA-512 digest of a message, as hexadecimal text.
 pub fn sha512_hex: (message :&str) :str {
-    return digest_hex(message str::len(message) sha512_bytes() 2)
+    return digest_hex(message mire::str::len(message) sha512_bytes() 2)
 }
 
 // The SHA-256 digest of a file, as hexadecimal text.
@@ -97,15 +97,15 @@ pub fn sha512_file_hex: (path :&str) :str {
 // The digest of a message, written into a buffer and then written as text.
 fn digest_hex: (message :&str, length :i64, size :i64, algorithm :i64) :str {
     if length < 0 { return "" }
-    set out = str::repeat("\0" size) :str mut
+    set out = mire::str::repeat("\0" size) :str mut
     set written = digest(message length out size size algorithm)
     if written < 0 { return "" }
-    return pal_encode::hex(out size)
+    return mire::pal::encode::hex(out size)
 }
 
 // The digest of a file, as hexadecimal text.
 fn file_hex: (path :&str, size :i64, algorithm :i64) :str {
-    set content = pal_fs::read_file(path)
+    set content = mire::pal::fs::read_file(path)
     if content == "" { return "" }
-    return digest_hex(content str::len(content) size algorithm)
+    return digest_hex(content mire::str::len(content) size algorithm)
 }

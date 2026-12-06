@@ -39,20 +39,21 @@
 //   load mire::pal::fs
 //   load mire::pal::proc
 //
-// Every category is published twice: under its flat name above, and under a
-// `pal_` name of its own. A category is a namespace, so a program that has
-// a module called `fs` ends up with two declarations under one canonical
-// name, and the compiler keeps one of them by load order — not always the
-// one the caller meant. A program that has a module of its own for a
-// category loads the `pal_` name of that category:
+// A category is a namespace, so a program that has a module called `fs`
+// ends up with two modules asking for the short name `fs`. The loader gives
+// the name to the first one loaded and assigns the other its canonical path
+// (`pal.fs` for this category, `kioto.fs` for Kioto's), and it warns about
+// the duplicate. Both stay reachable:
 //
-//   load mire::pal::pal_fs
-//   load mire::pal::pal_proc
+//   fs::exists               the first module loaded under `fs`
+//   mire::pal::fs::exists    always this category
 //
-// `host` and `sbx` are the two exceptions, and they keep their flat name
-// only: both carry state that belongs to the process rather than to a
-// module, and two copies of either would be two sandboxes and two error
-// channels.
+// A program that has a module of its own for a category should spell the
+// call with the canonical path. The short form follows load order, which is
+// exactly the ambiguity the canonical path avoids.
+//
+// `host` is the internal bridge to libc; the categories load it themselves
+// and programs do not normally name it.
 //
 // The declarations name the symbols the machine actually provides: the
 // libc calls, reached through `mire::pal::host`, and the few runtime symbols

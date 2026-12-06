@@ -5,10 +5,10 @@
 // runtime opts in globally with `set_unsafe`, which is the escape hatch used
 // by the language server, the compiler driver and the freestanding bootstrap.
 //
-//   pal::sbx::set_root("/srv/project")
-//   pal::sbx::set_tool_home("/srv/owl")
-//   pal::sbx::set_unsafe(1)
-//   pal::sbx::permit("/srv/other/file")
+//   mire::pal::sbx::set_root("/srv/project")
+//   mire::pal::sbx::set_tool_home("/srv/owl")
+//   mire::pal::sbx::set_unsafe(1)
+//   mire::pal::sbx::permit("/srv/other/file")
 //
 // The policy is the one the C platform layer enforced, in the same three
 // stages:
@@ -77,13 +77,13 @@ pub fn set_root: (root :&str) {
         set root_known = 1
         return
     }
-    set resolved = host::real_path(root)
+    set resolved = mire::pal::host::real_path(root)
     if resolved == "" {
         set root_path = ""
         set root_known = 1
         return
     }
-    set root_path = host::strip_trailing(resolved)
+    set root_path = mire::pal::host::strip_trailing(resolved)
     set root_known = 1
 }
 
@@ -95,11 +95,11 @@ pub fn set_root: (root :&str) {
 // where the program began.
 pub fn root: () :str {
     if root_known == 0 {
-        set start = host::startup_cwd() mut
+        set start = mire::pal::host::startup_cwd() mut
         if start == "" {
             // The runtime did not capture one: the directory of the moment
             // is the best answer there is.
-            set start = host::current_dir()
+            set start = mire::pal::host::current_dir()
         }
         set root_path = start
         set root_known = 1
@@ -109,7 +109,7 @@ pub fn root: () :str {
     // it, and the caller owns what it gets. Without the copy the caller
     // would release the string the global still points at, and the next
     // reader of the root would get freed memory.
-    return str::copy(root_path)
+    return mire::str::copy(root_path)
 }
 
 // Authorise a second readable subtree, next to the project root.
@@ -123,15 +123,15 @@ pub fn set_tool_home: (path :&str) {
         set tool_home_known = 1
         return
     }
-    set resolved = host::real_path(path) mut
+    set resolved = mire::pal::host::real_path(path) mut
     if resolved != "" {
-        set tool_home_path = host::strip_trailing(resolved)
+        set tool_home_path = mire::pal::host::strip_trailing(resolved)
         set tool_home_known = 1
         return
     }
     // The directory is not there yet: the parent of the last segment is the
     // deepest place that is.
-    set cut = host::last_byte(path 47)
+    set cut = mire::pal::host::last_byte(path 47)
     if cut < 0 {
         set tool_home_path = ""
         set tool_home_known = 1
@@ -141,15 +141,15 @@ pub fn set_tool_home: (path :&str) {
     if cut == 0 {
         set parent = "/"
     } else {
-        set parent = str::substr(path 0 cut)
+        set parent = mire::str::substr(path 0 cut)
     }
-    set resolved = host::real_path(parent)
+    set resolved = mire::pal::host::real_path(parent)
     if resolved == "" {
         set tool_home_path = ""
         set tool_home_known = 1
         return
     }
-    set tool_home_path = host::strip_trailing(resolved)
+    set tool_home_path = mire::pal::host::strip_trailing(resolved)
     set tool_home_known = 1
 }
 
@@ -158,7 +158,7 @@ pub fn tool_home: () :str {
     if tool_home_known == 0 { return "" }
     if tool_home_path == "" { return "" }
     // The copy keeps the global alive: see `root`.
-    return str::copy(tool_home_path)
+    return mire::str::copy(tool_home_path)
 }
 
 // ── The unsafe scope ───────────────────────────────────────────────────────
@@ -198,13 +198,13 @@ pub fn reason_text: () :str {
 // Detail of the most recent sandbox decision.
 pub fn detail: () :str {
     // The copy keeps the global alive: see `root`.
-    return str::copy(last_detail)
+    return mire::str::copy(last_detail)
 }
 
 // Record a denial and its reason.
 fn deny: (reason_code :i64, message :&str) :bool {
     set last_reason = reason_code
-    set last_detail = str::copy(message)
+    set last_detail = mire::str::copy(message)
     return false
 }
 
@@ -258,7 +258,7 @@ pub fn permit: (path :&str) :bool {
 // Like `permit`, but records the reason when the path is denied.
 pub fn permit_or_error: (path :&str) :bool {
     if permit(path) { return true }
-    host::set_error(host::err_permission() reason_text())
+    mire::pal::host::set_error(mire::pal::host::err_permission() reason_text())
     return false
 }
 
@@ -270,14 +270,14 @@ pub fn permit_or_error: (path :&str) :bool {
 // "was this an escape attempt" is the question worth answering in a log.
 fn check_under: (path :&str, root :&str) :i64 {
     set joined = "" :str mut
-    if host::byte_at(path 0) == 47 {
-        set joined = str::copy(path)
+    if mire::pal::host::byte_at(path 0) == 47 {
+        set joined = mire::str::copy(path)
     } else {
-        set joined = str::concat(root "/")
-        set joined = str::concat(joined path)
+        set joined = mire::str::concat(root "/")
+        set joined = mire::str::concat(joined path)
     }
 
-    set lexical = host::normalize(joined) mut
+    set lexical = mire::pal::host::normalize(joined) mut
     if lexical == "" {
         // The path climbed above the filesystem root.
         set check_dotdot = 1
@@ -286,7 +286,7 @@ fn check_under: (path :&str, root :&str) :i64 {
     set check_dotdot = 0
     if contains_dotdot(joined) { set check_dotdot = 1 }
 
-    if !host::under(root lexical) {
+    if !mire::pal::host::under(root lexical) {
         return verdict_outside()
     }
     if symlink_escapes(lexical root) {
@@ -297,11 +297,11 @@ fn check_under: (path :&str, root :&str) :i64 {
 
 // True when the path has a `..` segment.
 fn contains_dotdot: (path :&str) :bool {
-    set segments = str::split(path "/")
-    set count = vec::len(segments) mut
+    set segments = mire::str::split(path "/")
+    set count = mire::vec::len(segments) mut
     set index = 0 :i64 mut
     while index < count {
-        set part = vec::get::str(segments index)
+        set part = mire::vec::get::str(segments index)
         set index += 1
         if part == ".." { return true }
     }
@@ -314,15 +314,15 @@ fn contains_dotdot: (path :&str) :bool {
 // applied to it. The rest of the path is made of names that do not exist
 // yet, so it cannot leave the resolved prefix.
 fn symlink_escapes: (lexical :&str, root :&str) :bool {
-    set probe = str::copy(lexical) mut
+    set probe = mire::str::copy(lexical) mut
     while true {
-        set resolved = host::real_path(probe)
+        set resolved = mire::pal::host::real_path(probe)
         if resolved != "" {
-            if !host::under(root resolved) { return true }
+            if !mire::pal::host::under(root resolved) { return true }
             return false
         }
         if probe == "/" { return false }
-        set parent = host::dir_name(probe)
+        set parent = mire::pal::host::dir_name(probe)
         if parent == probe { return false }
         set probe = parent
     }

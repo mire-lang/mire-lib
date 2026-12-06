@@ -11,8 +11,8 @@ module pubkey
 
 load mire::str
 load mire::pal::host
-load mire::pal::pal_encode
-load mire::pal::pal_fs
+load mire::pal::encode
+load mire::pal::fs
 
 // The size of the public key of an ed25519 key pair.
 fn public_bytes: () :i64 { return 32 }
@@ -29,7 +29,7 @@ extern fn crypto_sign_verify_detached: (signature :ptr, message :ptr, message_le
 // The signature is the raw one the signing produces, and it has to be
 // exactly as long as the algorithm says.
 pub fn verify: (pubkey :i64, message :&str, length :i64, signature :&str, signature_length :i64) :bool {
-    set handle = host::typed_handle(pubkey host::kind_pubkey())
+    set handle = mire::pal::host::typed_handle(pubkey mire::pal::host::kind_pubkey())
     if handle == 0 { return false }
     if length < 0 { return false }
     if signature_length != signature_bytes() { return false }
@@ -37,7 +37,7 @@ pub fn verify: (pubkey :i64, message :&str, length :i64, signature :&str, signat
     if text == 0 { return false }
     set signed = (signature :ptr)
     if signed == 0 { return false }
-    set key = host::pointer(host::payload_u64(handle 0))
+    set key = mire::pal::host::pointer(mire::pal::host::payload_u64(handle 0))
     if key == 0 { return false }
     if sodium_init() < 0 { return false }
     return crypto_sign_verify_detached(signed text length key) == 0
@@ -48,24 +48,24 @@ pub fn verify: (pubkey :i64, message :&str, length :i64, signature :&str, signat
 // The bytes are the ones a signature is checked against, and a program that
 // publishes them publishes the key.
 pub fn bytes: (pubkey :i64, buffer :&mut str, capacity :i64) :i64 {
-    set handle = host::typed_handle(pubkey host::kind_pubkey())
+    set handle = mire::pal::host::typed_handle(pubkey mire::pal::host::kind_pubkey())
     if handle == 0 { return 0 - 1 }
     if capacity < public_bytes() { return 0 - 1 }
     set out = (buffer :ptr)
     if out == 0 { return 0 - 1 }
-    set key = host::pointer(host::payload_u64(handle 0))
+    set key = mire::pal::host::pointer(mire::pal::host::payload_u64(handle 0))
     if key == 0 { return 0 - 1 }
-    host::copy_bytes(out key public_bytes())
+    mire::pal::host::copy_bytes(out key public_bytes())
     return public_bytes()
 }
 
 // Close a public key.
 pub fn close: (pubkey :i64) {
-    set handle = host::typed_handle(pubkey host::kind_pubkey())
+    set handle = mire::pal::host::typed_handle(pubkey mire::pal::host::kind_pubkey())
     if handle == 0 { return }
-    set key = host::pointer(host::payload_u64(handle 0))
-    if key != 0 { host::release(key) }
-    host::release_handle(handle)
+    set key = mire::pal::host::pointer(mire::pal::host::payload_u64(handle 0))
+    if key != 0 { mire::pal::host::release(key) }
+    mire::pal::host::release_handle(handle)
 }
 
 // A public key made of the bytes it is made of.
@@ -77,16 +77,16 @@ pub fn from_bytes: (bytes :&str, length :i64) :i64 {
     if length != public_bytes() { return 0 }
     set source = (bytes :ptr)
     if source == 0 { return 0 }
-    set block = host::allocate(public_bytes())
+    set block = mire::pal::host::allocate(public_bytes())
     if block == 0 { return 0 }
-    host::copy_bytes(block source public_bytes())
-    set handle = host::handle_block(host::kind_pubkey() 1)
+    mire::pal::host::copy_bytes(block source public_bytes())
+    set handle = mire::pal::host::handle_block(mire::pal::host::kind_pubkey() 1)
     if handle == 0 {
-        host::release(block)
+        mire::pal::host::release(block)
         return 0
     }
     set address = (block :i64)
-    host::set_payload_u64(handle 0 address)
+    mire::pal::host::set_payload_u64(handle 0 address)
     return handle
 }
 
@@ -99,15 +99,15 @@ pub fn from_bytes: (bytes :&str, length :i64) :i64 {
 // An empty string is the answer when the file cannot be read or does not
 // hold a key.
 pub fn from_pem: (path :&str) :str {
-    if !pal_fs::exists(path) { return "" }
-    set pem = pal_fs::read_file(path)
-    if str::len(pem) == 0 { return "" }
+    if !mire::pal::fs::exists(path) { return "" }
+    set pem = mire::pal::fs::read_file(path)
+    if mire::str::len(pem) == 0 { return "" }
     set body = pem_body(pem)
-    set structure = pal_encode::base64_decode(body)
-    set length = str::len(structure)
+    set structure = mire::pal::encode::base64_decode(body)
+    set length = mire::str::len(structure)
     if length < public_bytes() { return "" }
-    set raw = str::substr(structure length - public_bytes() public_bytes())
-    return pal_encode::base64(raw public_bytes())
+    set raw = mire::str::substr(structure length - public_bytes() public_bytes())
+    return mire::pal::encode::base64(raw public_bytes())
 }
 
 // Whether a signature over a file is the signature of a public key.
@@ -116,12 +116,12 @@ pub fn from_pem: (path :&str) :str {
 // file itself. A file that cannot be read, a key that is not one and a
 // signature of the wrong length are all a "no".
 pub fn verify_b64: (pubkey_b64 :&str, data_file :&str, signature_b64 :&str) :bool {
-    set key = pal_encode::base64_decode(pubkey_b64)
-    if str::len(key) != public_bytes() { return false }
-    set signature = pal_encode::base64_decode(signature_b64)
-    if str::len(signature) != signature_bytes() { return false }
-    if !pal_fs::exists(data_file) { return false }
-    set data = pal_fs::read_file(data_file)
+    set key = mire::pal::encode::base64_decode(pubkey_b64)
+    if mire::str::len(key) != public_bytes() { return false }
+    set signature = mire::pal::encode::base64_decode(signature_b64)
+    if mire::str::len(signature) != signature_bytes() { return false }
+    if !mire::pal::fs::exists(data_file) { return false }
+    set data = mire::pal::fs::read_file(data_file)
     return verify_bytes(key data signature)
 }
 
@@ -130,13 +130,13 @@ pub fn verify_b64: (pubkey_b64 :&str, data_file :&str, signature_b64 :&str) :boo
 // The public key is base64 text, the message is one file and the signature
 // is another.
 pub fn verify_file: (pubkey_b64 :&str, data_file :&str, signature_file :&str) :bool {
-    set key = pal_encode::base64_decode(pubkey_b64)
-    if str::len(key) != public_bytes() { return false }
-    if !pal_fs::exists(signature_file) { return false }
-    set signature = pal_fs::read_file(signature_file)
-    if str::len(signature) != signature_bytes() { return false }
-    if !pal_fs::exists(data_file) { return false }
-    set data = pal_fs::read_file(data_file)
+    set key = mire::pal::encode::base64_decode(pubkey_b64)
+    if mire::str::len(key) != public_bytes() { return false }
+    if !mire::pal::fs::exists(signature_file) { return false }
+    set signature = mire::pal::fs::read_file(signature_file)
+    if mire::str::len(signature) != signature_bytes() { return false }
+    if !mire::pal::fs::exists(data_file) { return false }
+    set data = mire::pal::fs::read_file(data_file)
     return verify_bytes(key data signature)
 }
 
@@ -144,7 +144,7 @@ pub fn verify_file: (pubkey_b64 :&str, data_file :&str, signature_file :&str) :b
 fn verify_bytes: (key :&str, data :&str, signature :&str) :bool {
     set handle = from_bytes(key public_bytes())
     if handle == 0 { return false }
-    set answer = verify(handle data str::len(data) signature signature_bytes())
+    set answer = verify(handle data mire::str::len(data) signature signature_bytes())
     close(handle)
     return answer
 }
@@ -155,44 +155,44 @@ fn verify_bytes: (key :&str, data :&str, signature :&str) :bool {
 // spaces and the line ends are dropped, and the lines of dashes are not part
 // of it.
 fn pem_body: (text :&str) :str {
-    set length = str::len(text)
-    set out = host::allocate(length + 1)
+    set length = mire::str::len(text)
+    set out = mire::pal::host::allocate(length + 1)
     if out == 0 { return "" }
     set written = 0 :i64 mut
     set index = 0 :i64 mut
     while index < length {
         // The line: from where it starts to the line end.
         set start = index mut
-        while index < length && host::byte_at(text index) != 10 { set index += 1 }
+        while index < length && mire::pal::host::byte_at(text index) != 10 { set index += 1 }
         set stop = index mut
         if index < length { set index += 1 }
         // The spaces at the start of the line are not part of it.
         set first = start mut
         while first < stop {
-            set byte = host::byte_at(text first) mut
+            set byte = mire::pal::host::byte_at(text first) mut
             if byte != 32 && byte != 9 && byte != 13 { break }
             set first += 1
         }
         // The lines of dashes are the armor, not the text.
         set armor = false mut
         if first + 1 < stop {
-            if host::byte_at(text first) == 45 && host::byte_at(text first + 1) == 45 {
+            if mire::pal::host::byte_at(text first) == 45 && mire::pal::host::byte_at(text first + 1) == 45 {
                 set armor = true
             }
         }
         if !armor {
             set position = first mut
             while position < stop {
-                set byte = host::byte_at(text position) mut
+                set byte = mire::pal::host::byte_at(text position) mut
                 if byte != 13 && byte != 32 && byte != 9 {
-                    host::store_u8(host::advance(out written) byte)
+                    mire::pal::host::store_u8(mire::pal::host::advance(out written) byte)
                     set written += 1
                 }
                 set position += 1
             }
         }
     }
-    set body = host::from_slice(out written)
-    host::release(out)
+    set body = mire::pal::host::from_slice(out written)
+    mire::pal::host::release(out)
     return body
 }

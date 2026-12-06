@@ -22,25 +22,25 @@ fn name_offset: () :i64 { return 19 }
 
 // Open the directory `path` relative to `root`. Returns a handle, or 0.
 pub fn open: (root :i64, path :&str) :i64 {
-    set handle = host::typed_handle(root host::kind_root())
+    set handle = mire::pal::host::typed_handle(root mire::pal::host::kind_root())
     if handle == 0 { return 0 }
-    if host::child_path_denied(path) { return 0 }
-    set flags = host::o_rdonly() | host::o_directory() | host::o_cloexec()
+    if mire::pal::host::child_path_denied(path) { return 0 }
+    set flags = mire::pal::host::o_rdonly() | mire::pal::host::o_directory() | mire::pal::host::o_cloexec()
     set mode = 0 :i64
-    set descriptor = host::open_beneath(host::payload_u64(handle 0) path flags mode)
+    set descriptor = mire::pal::host::open_beneath(mire::pal::host::payload_u64(handle 0) path flags mode)
     if descriptor < 0 { return 0 }
-    set stream = host::sys_fdopendir(descriptor)
+    set stream = mire::pal::host::sys_fdopendir(descriptor)
     if stream == 0 {
-        host::sys_close(descriptor)
+        mire::pal::host::sys_close(descriptor)
         return 0
     }
-    set block = host::handle_block(host::kind_dir() 1)
+    set block = mire::pal::host::handle_block(mire::pal::host::kind_dir() 1)
     if block == 0 {
-        host::sys_closedir(stream)
+        mire::pal::host::sys_closedir(stream)
         return 0
     }
     set address = (stream :i64)
-    host::set_payload_u64(block 0 address)
+    mire::pal::host::set_payload_u64(block 0 address)
     return block
 }
 
@@ -51,58 +51,58 @@ pub fn open: (root :i64, path :&str) :i64 {
 // `next_name` and the handle is released with `close`.
 pub fn open_path: (path :&str) :i64 {
     if path == "" {
-        host::set_error(host::err_invalid() "null or empty path")
+        mire::pal::host::set_error(mire::pal::host::err_invalid() "null or empty path")
         return 0
     }
-    if !sbx::permit_or_error(path) { return 0 }
-    set flags = host::o_rdonly() | host::o_directory() | host::o_cloexec()
+    if !mire::pal::sbx::permit_or_error(path) { return 0 }
+    set flags = mire::pal::host::o_rdonly() | mire::pal::host::o_directory() | mire::pal::host::o_cloexec()
     set mode = 0 :i64
-    set descriptor = host::sys_open(path flags mode)
+    set descriptor = mire::pal::host::sys_open(path flags mode)
     if descriptor < 0 { return 0 }
-    set stream = host::sys_fdopendir(descriptor)
+    set stream = mire::pal::host::sys_fdopendir(descriptor)
     if stream == 0 {
-        host::sys_close(descriptor)
+        mire::pal::host::sys_close(descriptor)
         return 0
     }
-    set block = host::handle_block(host::kind_dir() 1)
+    set block = mire::pal::host::handle_block(mire::pal::host::kind_dir() 1)
     if block == 0 {
-        host::sys_closedir(stream)
+        mire::pal::host::sys_closedir(stream)
         return 0
     }
     set address = (stream :i64)
-    host::set_payload_u64(block 0 address)
+    mire::pal::host::set_payload_u64(block 0 address)
     return block
 }
 
 // Write the name of the next entry into `out` and return its length, or 0
 // when the directory is exhausted.
 pub fn next_name: (dir :i64, out :&mut str, cap :i64) :i64 {
-    set handle = host::typed_handle(dir host::kind_dir())
+    set handle = mire::pal::host::typed_handle(dir mire::pal::host::kind_dir())
     if handle == 0 { return 0 - 1 }
     if cap <= 0 { return 0 - 1 }
     set base = (out :ptr)
     if base == 0 { return 0 - 1 }
-    host::store_u8(base 0)
-    set stream = host::pointer(host::payload_u64(handle 0))
-    set entry = host::sys_readdir(stream)
+    mire::pal::host::store_u8(base 0)
+    set stream = mire::pal::host::pointer(mire::pal::host::payload_u64(handle 0))
+    set entry = mire::pal::host::sys_readdir(stream)
     if entry == 0 { return 0 }
-    set name = host::advance(entry name_offset())
+    set name = mire::pal::host::advance(entry name_offset())
     set length = 0 :i64 mut
     while length < cap - 1 {
-        set character = host::load_u8(host::advance(name length))
+        set character = mire::pal::host::load_u8(mire::pal::host::advance(name length))
         if character == 0 { break }
-        host::store_u8(host::advance(base length) character)
+        mire::pal::host::store_u8(mire::pal::host::advance(base length) character)
         set length += 1
     }
-    host::store_u8(host::advance(base length) 0)
+    mire::pal::host::store_u8(mire::pal::host::advance(base length) 0)
     return length
 }
 
 // Close a directory handle.
 pub fn close: (dir :i64) {
-    set handle = host::typed_handle(dir host::kind_dir())
+    set handle = mire::pal::host::typed_handle(dir mire::pal::host::kind_dir())
     if handle == 0 { return }
-    set stream = host::pointer(host::payload_u64(handle 0))
-    if stream != 0 { host::sys_closedir(stream) }
-    host::release_handle(handle)
+    set stream = mire::pal::host::pointer(mire::pal::host::payload_u64(handle 0))
+    if stream != 0 { mire::pal::host::sys_closedir(stream) }
+    mire::pal::host::release_handle(handle)
 }

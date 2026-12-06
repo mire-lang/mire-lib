@@ -26,10 +26,20 @@
 
 module pal
 
-// The numeric services, in Mire. They used to be three C wrappers around
-// libm's `fabs`, `sqrt` and `pow`; they are the language's own arithmetic
-// now, and the C file that used to hold them is smaller for it.
-load mire::runtime::math
+// This module does not load `mire::runtime::math`. A load claims the short
+// name of the module it names, and this one is loaded by nearly every
+// program: the test runner adds it to every test file, and the standard
+// library's own modules load it for the runtime bindings. A `math` namespace
+// that every program inherited would take the name away from the packages
+// that have a module called `math` — Kioto's, for one — before they ever
+// got a chance to claim it.
+//
+// The numeric services live in `mire::runtime::math`, and a program that
+// wants them asks for them by name:
+//
+//   load mire::runtime::math
+//
+//   set root = math::sqrt(2.0)
 
 // ── Stream selectors ────────────────────────────────────────────────────────
 // Match the runtime's rt_io_* selector convention: 1 = stdout, 2 = stderr,
@@ -212,14 +222,10 @@ pub fn math_abs_i64: (x: i64) :i64 {
     return x
 }
 
-// Absolute value for f64.
-pub fn math_abs_f64: (x: f64) :f64 { return math::fabs(x) }
-
-// Square root for f64.
-pub fn math_sqrt_f64: (x: f64) :f64 { return math::sqrt(x) }
-
-// Power for f64.
-pub fn math_pow_f64: (x: f64, y: f64) :f64 { return math::pow(x, y) }
+// The f64 numeric services (`fabs`, `sqrt`, `pow`) are in
+// `mire::runtime::math`, not here. This module is the runtime's own
+// bindings, and it is loaded by every program; the arithmetic belongs to
+// the module that owns it.
 
 // Simple leaf functions for call_overhead benchmark.
 extern fn rt_math_leaf_add: (a: i64, b: i64) :i64 lib "c"
