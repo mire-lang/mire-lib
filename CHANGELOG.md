@@ -34,6 +34,14 @@ All notable changes to the mire standard library.
   `math_abs_f64`, `math_sqrt_f64` and `math_pow_f64` wrapped the runtime's
   floating-point routines and had no callers; the routines themselves live in
   `mire::runtime::math`, which is where a program reaches them now.
+- **The library reaches its own modules by their canonical path.** The streams
+  and the runtime bindings were reached by their short names, and the short
+  name of a module follows the order the modules were loaded in. The platform
+  layer has an umbrella module that asks for the same name, so a program that
+  loaded `mire::pal` took the name first and the calls failed: `err::print`
+  named the error category of the platform layer, and `pal::bytes_alloc` named
+  the umbrella, which has no such function. The canonical path always names
+  the module it spells, so that is what the library uses now.
 
 ### Added
 
@@ -47,6 +55,8 @@ All notable changes to the mire standard library.
 - `arr::join` returns the string it built.
 - The package allowlist names the symbols the platform layer actually
   reaches.
+- The tests of the platform layer reach the categories by their canonical
+  path, for the same reason the library does.
 
 ## [2.1.4-beta] - 2026-11-30
 
