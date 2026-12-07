@@ -15,8 +15,8 @@ load mire::vec
 
 @[test]
 pub fn unsafe_scope_opens_and_reports_its_depth: () :bool {
-    set opened = pal::sbx::set_unsafe(1)
-    set depth = pal::sbx::unsafe_depth()
+    set opened = mire::pal::sbx::set_unsafe(1)
+    set depth = mire::pal::sbx::unsafe_depth()
     return opened && depth == 1
 }
 
@@ -24,70 +24,70 @@ pub fn unsafe_scope_opens_and_reports_its_depth: () :bool {
 pub fn a_path_outside_the_root_is_denied: () :bool {
     // The unsafe scope is closed first: it outlives a single test, and a scope
     // that is open permits every path, which would make the denial vacuous.
-    pal::sbx::set_unsafe(0)
-    pal::sbx::set_root("/tmp/opencode")
-    return pal::sbx::permit("/etc/hostname") == false
+    mire::pal::sbx::set_unsafe(0)
+    mire::pal::sbx::set_root("/tmp/opencode")
+    return mire::pal::sbx::permit("/etc/hostname") == false
 }
 
 @[test]
 pub fn a_path_inside_the_root_is_permitted: () :bool {
-    pal::sbx::set_unsafe(0)
-    pal::sbx::set_root("/tmp/opencode")
-    return pal::sbx::permit("/tmp/opencode/file.txt")
+    mire::pal::sbx::set_unsafe(0)
+    mire::pal::sbx::set_root("/tmp/opencode")
+    return mire::pal::sbx::permit("/tmp/opencode/file.txt")
 }
 
 @[test]
 pub fn the_denial_reason_is_readable: () :bool {
-    pal::sbx::set_unsafe(0)
-    pal::sbx::set_root("/tmp/opencode")
-    pal::sbx::permit_or_error("/etc/hostname")
-    return str::len(pal::sbx::reason_text()) > 0
+    mire::pal::sbx::set_unsafe(0)
+    mire::pal::sbx::set_root("/tmp/opencode")
+    mire::pal::sbx::permit_or_error("/etc/hostname")
+    return str::len(mire::pal::sbx::reason_text()) > 0
 }
 
 // ── errors ───────────────────────────────────────────────────────────────────
 
 @[test]
 pub fn a_denied_path_records_an_error: () :bool {
-    pal::sbx::set_unsafe(0)
-    pal::sbx::set_root("/tmp/opencode")
-    pal::err::clear()
-    set before = pal::err::last()
+    mire::pal::sbx::set_unsafe(0)
+    mire::pal::sbx::set_root("/tmp/opencode")
+    mire::pal::err::clear()
+    set before = mire::pal::err::last()
     // The read is refused, and the refusal is what puts an error on the
     // channel.
-    set content = pal::fs::read_file("/etc/hostname")
-    set after = pal::err::last()
+    set content = mire::pal::fs::read_file("/etc/hostname")
+    set after = mire::pal::err::last()
     return content == "" && after != before
 }
 
 @[test]
 pub fn an_error_code_has_a_text: () :bool {
-    return str::len(pal::err::text(pal::err::last())) > 0
+    return str::len(mire::pal::err::text(mire::pal::err::last())) > 0
 }
 
 // ── memory ───────────────────────────────────────────────────────────────────
 
 @[test]
 pub fn memory_can_be_allocated_and_released: () :bool {
-    set block = pal::mem::alloc(64)
+    set block = mire::pal::mem::alloc(64)
     if block == 0 {
         return false
     }
-    pal::mem::free(block)
+    mire::pal::mem::free(block)
     return true
 }
 
 @[test]
 pub fn a_byte_count_is_formatted: () :bool {
-    return str::len(pal::mem::format(1536)) > 0
+    return str::len(mire::pal::mem::format(1536)) > 0
 }
 
 @[test]
 pub fn secure_memory_can_be_allocated_and_released: () :bool {
-    set block = pal::secure::alloc(32)
+    set block = mire::pal::secure::alloc(32)
     if block == 0 {
         return false
     }
-    pal::secure::free(block)
+    mire::pal::secure::free(block)
     return true
 }
 
@@ -96,90 +96,90 @@ pub fn secure_memory_can_be_allocated_and_released: () :bool {
 @[test]
 pub fn random_bytes_are_filled: () :bool {
     set buffer = str::repeat("\0" 16) :str mut
-    return pal::random::fill(buffer 16)
+    return mire::pal::random::fill(buffer 16)
 }
 
 @[test]
 pub fn the_wall_clock_moves: () :bool {
-    return pal::time::now_ms() > 0
+    return mire::pal::time::now_ms() > 0
 }
 
 @[test]
 pub fn the_monotonic_clock_moves: () :bool {
-    return pal::time::monotonic_ns() > 0
+    return mire::pal::time::monotonic_ns() > 0
 }
 
 @[test]
 pub fn the_processor_count_is_known: () :bool {
-    return pal::cpu::count() > 0
+    return mire::pal::cpu::count() > 0
 }
 
 @[test]
 pub fn the_working_directory_is_known: () :bool {
-    return str::len(pal::env::cwd()) > 0
+    return str::len(mire::pal::env::cwd()) > 0
 }
 
 // ── filesystem ───────────────────────────────────────────────────────────────
 
 @[test]
 pub fn a_file_can_be_written_and_read_back: () :bool {
-    pal::sbx::set_unsafe(1)
+    mire::pal::sbx::set_unsafe(1)
     set dir = "/tmp/opencode/mire-pal-test"
     set path = dir + "/probe.txt"
-    pal::fs::mkdir(dir)
-    set root = pal::root::open(dir)
+    mire::pal::fs::mkdir(dir)
+    set root = mire::pal::root::open(dir)
     if root == 0 {
         return false
     }
-    set handle = pal::file::open(root "probe.txt" 6 :i32)
+    set handle = mire::pal::file::open(root "probe.txt" 6 :i32)
     if handle == 0 {
-        pal::root::close(root)
+        mire::pal::root::close(root)
         return false
     }
-    set written = pal::file::write(handle "pal probe" 9)
-    pal::file::close(handle)
-    pal::root::close(root)
-    set content = pal::fs::read_file(path)
-    pal::fs::unlink(path)
-    pal::fs::rmdir(dir)
+    set written = mire::pal::file::write(handle "pal probe" 9)
+    mire::pal::file::close(handle)
+    mire::pal::root::close(root)
+    set content = mire::pal::fs::read_file(path)
+    mire::pal::fs::unlink(path)
+    mire::pal::fs::rmdir(dir)
     return written == 9 && content == "pal probe"
 }
 
 @[test]
 pub fn a_directory_can_be_walked: () :bool {
-    pal::sbx::set_unsafe(1)
+    mire::pal::sbx::set_unsafe(1)
     set dir = "/tmp/opencode/mire-pal-test-walk"
     set path = dir + "/probe.txt"
-    pal::fs::mkdir(dir)
-    set root = pal::root::open(dir)
+    mire::pal::fs::mkdir(dir)
+    set root = mire::pal::root::open(dir)
     if root == 0 {
         return false
     }
-    set handle = pal::file::open(root "probe.txt" 6 :i32)
+    set handle = mire::pal::file::open(root "probe.txt" 6 :i32)
     if handle == 0 {
-        pal::root::close(root)
+        mire::pal::root::close(root)
         return false
     }
-    pal::file::write(handle "x" 1)
-    pal::file::close(handle)
-    set listing = pal::dir::open(root ".")
+    mire::pal::file::write(handle "x" 1)
+    mire::pal::file::close(handle)
+    set listing = mire::pal::dir::open(root ".")
     if listing == 0 {
-        pal::root::close(root)
+        mire::pal::root::close(root)
         return false
     }
     set buffer = str::repeat("\0" 256) :str mut
-    set count = pal::dir::next_name(listing buffer 256)
-    pal::dir::close(listing)
-    pal::root::close(root)
-    pal::fs::unlink(path)
-    pal::fs::rmdir(dir)
+    set count = mire::pal::dir::next_name(listing buffer 256)
+    mire::pal::dir::close(listing)
+    mire::pal::root::close(root)
+    mire::pal::fs::unlink(path)
+    mire::pal::fs::rmdir(dir)
     return count > 0
 }
 
 @[test]
 pub fn a_path_is_split_into_its_parts: () :bool {
-    pal::sbx::set_unsafe(1)
-    return pal::fs::name("/tmp/opencode/probe.txt") == "probe.txt" && pal::fs::ext("/tmp/opencode/probe.txt") == "txt"
+    mire::pal::sbx::set_unsafe(1)
+    return mire::pal::fs::name("/tmp/opencode/probe.txt") == "probe.txt" && mire::pal::fs::ext("/tmp/opencode/probe.txt") == "txt"
 }
 
 // ── processes ────────────────────────────────────────────────────────────────
@@ -188,69 +188,69 @@ pub fn a_path_is_split_into_its_parts: () :bool {
 pub fn a_process_is_captured_without_a_shell: () :bool {
     set args = vec::with::capacity::str(4) mut
     set args = vec::push::str(args "pal proc probe")
-    set output = pal::proc::capture("echo" args)
+    set output = mire::pal::proc::capture("echo" args)
     // The argument arrives as one piece: a shell would have split it on the
     // space, and a caller that meant one argument would see two words.
-    return str::len(output) > 0 && pal::proc::last_exit() == 0
+    return str::len(output) > 0 && mire::pal::proc::last_exit() == 0
 }
 
 @[test]
 pub fn a_child_keeps_its_output_in_a_channel: () :bool {
     // The channel is only a marker here: it says that the output of the
     // child is wanted, and the stream itself is taken from the process.
-    set marker = pal::channel::create()
+    set marker = mire::pal::channel::create()
     if marker == 0 { return false }
     set args = vec::with::capacity::str(4) mut
     set args = vec::push::str(args "hello")
-    set job = pal::proc::create("/bin/echo" args 0 0 marker 0)
+    set job = mire::pal::proc::create("/bin/echo" args 0 0 marker 0)
     if job == 0 {
-        pal::channel::close(marker)
+        mire::pal::channel::close(marker)
         return false
     }
-    set output = pal::proc::stdout(job)
+    set output = mire::pal::proc::stdout(job)
     set buffer = str::repeat("\0" 64) :str mut
-    set got = pal::channel::recv(output buffer 64)
+    set got = mire::pal::channel::recv(output buffer 64)
     set text = str::substr(buffer 0 got)
-    pal::channel::close(output)
-    set status = pal::proc::wait(job)
-    pal::proc::close(job)
-    pal::channel::close(marker)
+    mire::pal::channel::close(output)
+    set status = mire::pal::proc::wait(job)
+    mire::pal::proc::close(job)
+    mire::pal::channel::close(marker)
     return got == 6 && text == "hello\n" && status == 0
 }
 
 @[test]
 pub fn a_child_takes_its_input_from_a_channel: () :bool {
-    set marker = pal::channel::create()
+    set marker = mire::pal::channel::create()
     if marker == 0 { return false }
     set args = vec::with::capacity::str(4) mut
-    set job = pal::proc::create("/bin/cat" args 0 marker marker 0)
+    set job = mire::pal::proc::create("/bin/cat" args 0 marker marker 0)
     if job == 0 {
-        pal::channel::close(marker)
+        mire::pal::channel::close(marker)
         return false
     }
-    set input = pal::proc::stdin(job)
-    set sent = pal::channel::send(input "ping" 4)
+    set input = mire::pal::proc::stdin(job)
+    set sent = mire::pal::channel::send(input "ping" 4)
     // Closing the input tells the child that nobody will write again: the
     // stream is handed over to the channel rather than copied.
-    pal::channel::close(input)
-    set output = pal::proc::stdout(job)
+    mire::pal::channel::close(input)
+    set output = mire::pal::proc::stdout(job)
     set buffer = str::repeat("\0" 64) :str mut
-    set got = pal::channel::recv(output buffer 64)
+    set got = mire::pal::channel::recv(output buffer 64)
     set text = str::substr(buffer 0 got)
-    pal::channel::close(output)
-    set status = pal::proc::wait(job)
-    pal::proc::close(job)
-    pal::channel::close(marker)
+    mire::pal::channel::close(output)
+    set status = mire::pal::proc::wait(job)
+    mire::pal::proc::close(job)
+    mire::pal::channel::close(marker)
     return sent == 4 && got == 4 && text == "ping" && status == 0
 }
 
 @[test]
 pub fn a_child_that_fails_says_so: () :bool {
     set args = vec::with::capacity::str(4) mut
-    set job = pal::proc::create("/bin/false" args 1 0 0 0)
+    set job = mire::pal::proc::create("/bin/false" args 1 0 0 0)
     if job == 0 { return false }
-    set status = pal::proc::wait(job)
-    pal::proc::close(job)
+    set status = mire::pal::proc::wait(job)
+    mire::pal::proc::close(job)
     return status == 1
 }
 
@@ -258,13 +258,13 @@ pub fn a_child_that_fails_says_so: () :bool {
 
 @[test]
 pub fn a_channel_carries_bytes: () :bool {
-    set channel = pal::channel::create()
+    set channel = mire::pal::channel::create()
     if channel == 0 { return false }
-    set sent = pal::channel::send(channel "hello" 5)
+    set sent = mire::pal::channel::send(channel "hello" 5)
     set buffer = str::repeat("\0" 64) :str mut
-    set got = pal::channel::recv(channel buffer 5)
+    set got = mire::pal::channel::recv(channel buffer 5)
     set text = str::substr(buffer 0 got)
-    pal::channel::close(channel)
+    mire::pal::channel::close(channel)
     return sent == 5 && got == 5 && text == "hello"
 }
 
@@ -273,7 +273,7 @@ pub fn a_channel_carries_bytes: () :bool {
 @[test]
 pub fn sha256_of_the_empty_string_is_the_known_digest: () :bool {
     set buffer = str::repeat("\0" 64) :str mut
-    if pal::hash::sha256("" 0 buffer 32) != 32 { return false }
+    if mire::pal::hash::sha256("" 0 buffer 32) != 32 { return false }
     // The digest of nothing at all, byte for byte.
     return host::byte_at(buffer 0) == 227
         && host::byte_at(buffer 1) == 176
@@ -285,7 +285,7 @@ pub fn sha256_of_the_empty_string_is_the_known_digest: () :bool {
 @[test]
 pub fn sha512_of_the_empty_string_is_the_known_digest: () :bool {
     set buffer = str::repeat("\0" 128) :str mut
-    if pal::hash::sha512("" 0 buffer 64) != 64 { return false }
+    if mire::pal::hash::sha512("" 0 buffer 64) != 64 { return false }
     return host::byte_at(buffer 0) == 207
         && host::byte_at(buffer 1) == 131
         && host::byte_at(buffer 2) == 225
@@ -297,43 +297,43 @@ pub fn sha512_of_the_empty_string_is_the_known_digest: () :bool {
 
 @[test]
 pub fn a_signature_verifies_against_its_public_key: () :bool {
-    set secret = pal::secret::create(pal::secret::ed25519())
+    set secret = mire::pal::secret::create(mire::pal::secret::ed25519())
     if secret == 0 { return false }
-    set public = pal::secret::public_key(secret)
+    set public = mire::pal::secret::public_key(secret)
     if public == 0 {
-        pal::secret::close(secret)
+        mire::pal::secret::close(secret)
         return false
     }
     set signature = str::repeat("\0" 128) :str mut
-    set signed = pal::secret::sign(secret "the message" 11 signature 64)
-    set verified = pal::pubkey::verify(public "the message" 11 signature signed)
-    pal::pubkey::close(public)
-    pal::secret::close(secret)
+    set signed = mire::pal::secret::sign(secret "the message" 11 signature 64)
+    set verified = mire::pal::pubkey::verify(public "the message" 11 signature signed)
+    mire::pal::pubkey::close(public)
+    mire::pal::secret::close(secret)
     return signed == 64 && verified
 }
 
 @[test]
 pub fn a_signature_does_not_verify_against_another_message: () :bool {
-    set secret = pal::secret::create(pal::secret::ed25519())
+    set secret = mire::pal::secret::create(mire::pal::secret::ed25519())
     if secret == 0 { return false }
-    set public = pal::secret::public_key(secret)
+    set public = mire::pal::secret::public_key(secret)
     set signature = str::repeat("\0" 128) :str mut
-    set signed = pal::secret::sign(secret "the message" 11 signature 64)
-    set verified = pal::pubkey::verify(public "another message" 14 signature signed)
-    pal::pubkey::close(public)
-    pal::secret::close(secret)
+    set signed = mire::pal::secret::sign(secret "the message" 11 signature 64)
+    set verified = mire::pal::pubkey::verify(public "another message" 14 signature signed)
+    mire::pal::pubkey::close(public)
+    mire::pal::secret::close(secret)
     return !verified
 }
 
 @[test]
 pub fn the_public_key_is_thirty_two_bytes: () :bool {
-    set secret = pal::secret::create(pal::secret::ed25519())
+    set secret = mire::pal::secret::create(mire::pal::secret::ed25519())
     if secret == 0 { return false }
-    set public = pal::secret::public_key(secret)
+    set public = mire::pal::secret::public_key(secret)
     set buffer = str::repeat("\0" 64) :str mut
-    set total = pal::pubkey::bytes(public buffer 32)
-    pal::pubkey::close(public)
-    pal::secret::close(secret)
+    set total = mire::pal::pubkey::bytes(public buffer 32)
+    mire::pal::pubkey::close(public)
+    mire::pal::secret::close(secret)
     return total == 32
 }
 
@@ -341,34 +341,34 @@ pub fn the_public_key_is_thirty_two_bytes: () :bool {
 pub fn a_signature_over_a_file_verifies_against_a_key: () :bool {
     // The key and the signature are base64 text, and the message is a file:
     // the shape a release signature arrives in.
-    set secret = pal::secret::create(pal::secret::ed25519())
+    set secret = mire::pal::secret::create(mire::pal::secret::ed25519())
     if secret == 0 { return false }
-    set public = pal::secret::public_key(secret)
+    set public = mire::pal::secret::public_key(secret)
     set raw = str::repeat("\0" 64) :str mut
-    set total = pal::pubkey::bytes(public raw 32)
-    set key = pal::encode::base64(raw 32)
+    set total = mire::pal::pubkey::bytes(public raw 32)
+    set key = mire::pal::encode::base64(raw 32)
     set signature = str::repeat("\0" 128) :str mut
-    set signed = pal::secret::sign(secret "the message" 11 signature 64)
-    set signed_text = pal::encode::base64(signature 64)
+    set signed = mire::pal::secret::sign(secret "the message" 11 signature 64)
+    set signed_text = mire::pal::encode::base64(signature 64)
 
     set path = "/tmp/opencode/mire-pal-message.txt"
-    set written = pal::fs::write(path "the message" 11)
+    set written = mire::pal::fs::write(path "the message" 11)
     set verified = false mut
     if written && total == 32 && signed == 64 {
-        set verified = pal::pubkey::verify_b64(key path signed_text)
+        set verified = mire::pal::pubkey::verify_b64(key path signed_text)
     }
-    pal::fs::remove(path)
-    pal::pubkey::close(public)
-    pal::secret::close(secret)
+    mire::pal::fs::remove(path)
+    mire::pal::pubkey::close(public)
+    mire::pal::secret::close(secret)
     return verified
 }
 
 @[test]
 pub fn a_key_that_is_not_one_verifies_nothing: () :bool {
     set path = "/tmp/opencode/mire-pal-message.txt"
-    set written = pal::fs::write(path "the message" 11)
-    set verified = pal::pubkey::verify_b64("not a key" path "not a signature")
-    pal::fs::remove(path)
+    set written = mire::pal::fs::write(path "the message" 11)
+    set verified = mire::pal::pubkey::verify_b64("not a key" path "not a signature")
+    mire::pal::fs::remove(path)
     return written && !verified
 }
 
@@ -377,12 +377,12 @@ pub fn a_public_key_can_be_read_from_a_pem_file: () :bool {
     // The file is the one the key pair of the test above wrote: a PEM file
     // holds the key as text, and the platform layer gives back the raw bytes
     // of it as base64.
-    set secret = pal::secret::create(pal::secret::ed25519())
+    set secret = mire::pal::secret::create(mire::pal::secret::ed25519())
     if secret == 0 { return false }
-    set public = pal::secret::public_key(secret)
+    set public = mire::pal::secret::public_key(secret)
     set raw = str::repeat("\0" 64) :str mut
-    set total = pal::pubkey::bytes(public raw 32)
-    set key = pal::encode::base64(raw 32)
+    set total = mire::pal::pubkey::bytes(public raw 32)
+    set key = mire::pal::encode::base64(raw 32)
 
     // The PEM file is the base64 text of the structure that holds the key,
     // between two lines of dashes.
@@ -390,14 +390,14 @@ pub fn a_public_key_can_be_read_from_a_pem_file: () :bool {
     set pem = str::concat(pem key)
     set pem = str::concat(pem "\n-----END PUBLIC KEY-----\n")
     set path = "/tmp/opencode/mire-pal-key.pem"
-    set written = pal::fs::write(path pem str::len(pem))
+    set written = mire::pal::fs::write(path pem str::len(pem))
     set found = "" mut
     if written && total == 32 {
-        set found = pal::pubkey::from_pem(path)
+        set found = mire::pal::pubkey::from_pem(path)
     }
-    pal::fs::remove(path)
-    pal::pubkey::close(public)
-    pal::secret::close(secret)
+    mire::pal::fs::remove(path)
+    mire::pal::pubkey::close(public)
+    mire::pal::secret::close(secret)
     return found == key
 }
 
@@ -405,51 +405,51 @@ pub fn a_public_key_can_be_read_from_a_pem_file: () :bool {
 
 @[test]
 pub fn a_tcp_listener_accepts_a_connection: () :bool {
-    set listener = pal::listener::bind(45999 :u16 pal::listener::tcp())
+    set listener = mire::pal::listener::bind(45999 :u16 mire::pal::listener::tcp())
     if listener == 0 { return false }
-    set client = pal::socket::connect("127.0.0.1" 45999 :u16 pal::socket::tcp())
+    set client = mire::pal::socket::connect("127.0.0.1" 45999 :u16 mire::pal::socket::tcp())
     if client == 0 {
-        pal::listener::close(listener)
+        mire::pal::listener::close(listener)
         return false
     }
-    set server = pal::listener::accept(listener)
+    set server = mire::pal::listener::accept(listener)
     if server == 0 {
-        pal::socket::close(client)
-        pal::listener::close(listener)
+        mire::pal::socket::close(client)
+        mire::pal::listener::close(listener)
         return false
     }
-    set sent = pal::socket::send(client "ping" 4)
+    set sent = mire::pal::socket::send(client "ping" 4)
     set buffer = str::repeat("\0" 64) :str mut
-    set got = pal::socket::recv(server buffer 4)
+    set got = mire::pal::socket::recv(server buffer 4)
     set text = str::substr(buffer 0 got)
-    pal::socket::close(server)
-    pal::socket::close(client)
-    pal::listener::close(listener)
+    mire::pal::socket::close(server)
+    mire::pal::socket::close(client)
+    mire::pal::listener::close(listener)
     return sent == 4 && got == 4 && text == "ping"
 }
 
 @[test]
 pub fn a_unix_listener_accepts_a_connection: () :bool {
     set path = "/tmp/opencode/mire-pal-unix.sock"
-    set listener = pal::unix::bind(path pal::unix::stream())
+    set listener = mire::pal::unix::bind(path mire::pal::unix::stream())
     if listener == 0 { return false }
-    set client = pal::unix::connect(path pal::unix::stream())
+    set client = mire::pal::unix::connect(path mire::pal::unix::stream())
     if client == 0 {
-        pal::listener::close(listener)
+        mire::pal::listener::close(listener)
         return false
     }
-    set server = pal::listener::accept(listener)
+    set server = mire::pal::listener::accept(listener)
     if server == 0 {
-        pal::socket::close(client)
-        pal::listener::close(listener)
+        mire::pal::socket::close(client)
+        mire::pal::listener::close(listener)
         return false
     }
-    set sent = pal::socket::send(client "pong" 4)
+    set sent = mire::pal::socket::send(client "pong" 4)
     set buffer = str::repeat("\0" 64) :str mut
-    set got = pal::socket::recv(server buffer 4)
+    set got = mire::pal::socket::recv(server buffer 4)
     set text = str::substr(buffer 0 got)
-    pal::socket::close(server)
-    pal::socket::close(client)
-    pal::listener::close(listener)
+    mire::pal::socket::close(server)
+    mire::pal::socket::close(client)
+    mire::pal::listener::close(listener)
     return sent == 4 && got == 4 && text == "pong"
 }
