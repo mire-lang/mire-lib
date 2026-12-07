@@ -2,6 +2,12 @@ module std
 
 // The stream submodules. Loading the parent pulls in all three, so a program
 // that only wants the flat names does not have to know they exist.
+//
+// The calls below name each stream by its canonical path. The short name of a
+// module follows the order the modules were loaded in, and a program that
+// loads a category of the same name — `err` is a category of the platform
+// layer, for one — takes the short name first. The canonical path always
+// names the module it spells, so the call reaches the stream either way.
 load mire::std::out
 load mire::std::err
 load mire::std::in
@@ -26,28 +32,28 @@ load mire::std::in
 load mire::aux::pal
 
 // ── out ────────────────────────────────────────────────────────────────────
-pub fn print: (s :&str) :i64 { return out::print(s) }
-pub fn println: (s :&str) :i64 { return out::println(s) }
-pub fn print_i64: (value :i64) :i64 { return out::print_i64(value) }
-pub fn print_i64_no_newline: (value :i64) :i64 { return out::print_i64_no_newline(value) }
-pub fn print_f64: (value :f64) :i64 { return out::print_f64(value) }
-pub fn print_f64_no_newline: (value :f64) :i64 { return out::print_f64_no_newline(value) }
+pub fn print: (s :&str) :i64 { return mire::std::out::print(s) }
+pub fn println: (s :&str) :i64 { return mire::std::out::println(s) }
+pub fn print_i64: (value :i64) :i64 { return mire::std::out::print_i64(value) }
+pub fn print_i64_no_newline: (value :i64) :i64 { return mire::std::out::print_i64_no_newline(value) }
+pub fn print_f64: (value :f64) :i64 { return mire::std::out::print_f64(value) }
+pub fn print_f64_no_newline: (value :f64) :i64 { return mire::std::out::print_f64_no_newline(value) }
 
 // ── err ────────────────────────────────────────────────────────────────────
-pub fn eprint: (s :&str) :i64 { return err::print(s) }
-pub fn eprintln: (s :&str) :i64 { return err::println(s) }
-pub fn eprint_i64: (value :i64) :i64 { return err::print_i64(value) }
-pub fn eprint_i64_no_newline: (value :i64) :i64 { return err::print_i64_no_newline(value) }
-pub fn eprint_f64: (value :f64) :i64 { return err::print_f64(value) }
-pub fn eprint_f64_no_newline: (value :f64) :i64 { return err::print_f64_no_newline(value) }
+pub fn eprint: (s :&str) :i64 { return mire::std::err::print(s) }
+pub fn eprintln: (s :&str) :i64 { return mire::std::err::println(s) }
+pub fn eprint_i64: (value :i64) :i64 { return mire::std::err::print_i64(value) }
+pub fn eprint_i64_no_newline: (value :i64) :i64 { return mire::std::err::print_i64_no_newline(value) }
+pub fn eprint_f64: (value :f64) :i64 { return mire::std::err::print_f64(value) }
+pub fn eprint_f64_no_newline: (value :f64) :i64 { return mire::std::err::print_f64_no_newline(value) }
 
 // ── in ─────────────────────────────────────────────────────────────────────
-pub fn read_line: () :str { return in::line() }
-pub fn read_bytes: (count :i64) :str { return in::bytes(count) }
-pub fn read_all: () :str { return in::all() }
-pub fn read_byte: () :i64 { return in::byte() }
-pub fn available: () :i64 { return in::available() }
-pub fn is_tty: () :bool { return in::is_tty() }
+pub fn read_line: () :str { return mire::std::in::line() }
+pub fn read_bytes: (count :i64) :str { return mire::std::in::bytes(count) }
+pub fn read_all: () :str { return mire::std::in::all() }
+pub fn read_byte: () :i64 { return mire::std::in::byte() }
+pub fn available: () :i64 { return mire::std::in::available() }
+pub fn is_tty: () :bool { return mire::std::in::is_tty() }
 
 // ── both ───────────────────────────────────────────────────────────────────
 
@@ -58,5 +64,5 @@ cons SEL_ERR = 2 :i64
 // Exits run this for you; it is here for a program that forks or execs and
 // needs its own output on disk before the child starts.
 pub fn flush: () :i64 {
-    return pal::io_flush(SEL_OUT) + pal::io_flush(SEL_ERR)
+    return mire::aux::pal::io_flush(SEL_OUT) + mire::aux::pal::io_flush(SEL_ERR)
 }
