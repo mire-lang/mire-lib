@@ -13,7 +13,7 @@ Standard library for the [Mire](https://github.com/mire-lang) programming langua
 | `mire::maybe` | Optional handles (`some`, `none`, `is`, `unwrap`, `unwrap::or`, `free`) |
 | `mire::result` | Result handles (`ok`, `err`, `is`, `unwrap`, `unwrap::or`, `free`) |
 | `mire::arr` | Fixed-size array operations (`new`, `get`, `set`, `len`) |
-| `mire::bytes` | Raw byte buffers and binary framing (`alloc`, `get_u8`, `set_u8`, `to_str`, ...) |
+| `mire::bytes` | Raw byte buffers and binary framing (`alloc`, `get::u8`, `set::u8`, `to::str`, ...) |
 | `mire::pal` | The platform layer: `sbx`, `err`, `mem`, `secure`, `root`, `file`, `dir`, `fs`, `proc`, `stdin`, `tty`, `stdio`, `io`, `env`, `socket`, `listener`, `unix`, `channel`, `secret`, `pubkey`, `random`, `thread`, `time`, `cpu` |
 | `mire::aux::pal` | Older flat bindings to the same platform layer (`rt_io_*`, `pal_time_*`, ...) |
 

@@ -6,19 +6,19 @@
 
 load mire::aux::pal
 
-@[macro!] pub fn assert_eq: (actual :i64 expected :i64 msg :str) {
+@[macro!] pub fn assert::eq: (actual :i64 expected :i64 msg :str) {
     if actual != expected {
         mire::aux::pal::assert::fail(msg)
     }
 }
 
-@[macro!] pub fn assert_ne: (actual :i64 unexpected :i64 msg :str) {
+@[macro!] pub fn assert::ne: (actual :i64 unexpected :i64 msg :str) {
     if actual == unexpected {
         mire::aux::pal::assert::fail(msg)
     }
 }
 
-@[macro!] pub fn trace_i64: (value :i64) :i64 {
+@[macro!] pub fn trace::i64: (value :i64) :i64 {
     dasu(value)
     return value
 }

@@ -59,9 +59,9 @@ assert = "src/aux/macros/assert"
 dbg = "src/aux/macros/dbg"
 panic = "src/aux/macros/panic"
 unreachable = "src/aux/macros/panic"
-assert_eq = "src/aux/macros/checks"
-assert_ne = "src/aux/macros/checks"
-trace_i64 = "src/aux/macros/checks"
+"assert::eq" = "src/aux/macros/checks"
+"assert::ne" = "src/aux/macros/checks"
+"trace::i64" = "src/aux/macros/checks"
 
 [security]
 mode = "strict"
@@ -138,7 +138,7 @@ externs = [
   "crypto_hash_sha512",
 ]
 extern_libs = ["c"]
-macros = ["assert", "dbg", "panic", "unreachable", "assert_eq", "assert_ne", "trace_i64"]
+macros = ["assert", "dbg", "panic", "unreachable", "assert::eq", "assert::ne", "trace::i64"]
 
 ["owl@lock"]
 version = "3"

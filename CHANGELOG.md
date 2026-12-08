@@ -19,6 +19,12 @@ All notable changes to the mire standard library.
   help for each; `mire::version()` returns the version on its own. Every path
   it names is one a consumer can call, and the prefix of the path is the
   namespace to load.
+- **The macros carry the namespace they belong to.** A macro is a function
+  with a `!` at the call, and it follows the rule of the rest of the surface:
+  `assert::eq!(actual expected "message")`, `assert::ne!(actual unexpected
+  "message")` and `trace::i64!(value)`. The keys of the manifest carry the
+  `::` too, quoted, because a bare key of a TOML table does not read a colon
+  as part of its name.
 - **Handles are slots in a table.** A platform handle is now
   `generation * 65536 + (slot + 1)` over a fixed table, so a stale handle
   fails instead of naming a different resource. `host::handle_block` returns

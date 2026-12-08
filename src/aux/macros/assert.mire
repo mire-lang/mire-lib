@@ -1,6 +1,8 @@
 // `assert!(cond "message")` — aborts the process with `mire::aux::pal::assert::fail` when `cond`
 // is false, so failing assertions stop execution immediately (the panic hook
 // that bounds checks use).
+//
+// The comparisons live in `checks.mire`, next to `trace::i64`.
 
 load mire::aux::pal
 
@@ -8,21 +10,4 @@ load mire::aux::pal
     if !cond {
         mire::aux::pal::assert::fail(msg)
     }
-}
-
-@[macro!] pub fn assert_eq: (actual :i64 expected :i64 msg :str) {
-    if actual != expected {
-        mire::aux::pal::assert::fail(msg)
-    }
-}
-
-@[macro!] pub fn assert_ne: (actual :i64 unexpected :i64 msg :str) {
-    if actual == unexpected {
-        mire::aux::pal::assert::fail(msg)
-    }
-}
-
-@[macro!] pub fn trace_i64: (value :i64) :i64 {
-    dasu(value)
-    return value
 }
