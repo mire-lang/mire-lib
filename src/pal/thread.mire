@@ -18,8 +18,8 @@ load mire::pal::host
 // `ret_storage` is storage the caller owns for the return value of the
 // thread; it may be null when the value is not needed.
 pub fn join: (tid :i64, ret_storage :ptr) :i64 {
-    if host::sys_pthread_join(tid ret_storage) != 0 {
-        host::fail_errno("could not join the thread")
+    if mire::pal::host::sys::pthread::join(tid ret_storage) != 0 {
+        mire::pal::host::fail::errno("could not join the thread")
         return 0 - 1
     }
     return 0

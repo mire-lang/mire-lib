@@ -45,15 +45,15 @@ pub fn ln10: () :f64 { return 2.302585092994046 }
 
 // True when x is not a number. A number that is not equal to itself is the
 // only kind that is not.
-pub fn is_nan: (x :f64) :bool { return x != x }
+pub fn is::nan: (x :f64) :bool { return x != x }
 
 // True when x is an infinity, in either direction.
-pub fn is_inf: (x :f64) :bool {
+pub fn is::inf: (x :f64) :bool {
     return x == 1.0 / 0.0 || x == 0.0 - 1.0 / 0.0
 }
 
 // True when x is a number: finite, and not a NaN.
-pub fn is_finite: (x :f64) :bool { return !(is_nan(x) || is_inf(x)) }
+pub fn is::finite: (x :f64) :bool { return !(is::nan(x) || is::inf(x)) }
 
 // ── Magnitude ──────────────────────────────────────────────────────────────
 

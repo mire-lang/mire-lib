@@ -5,8 +5,8 @@
 //
 // The buffer has to be big enough for the bytes that are requested:
 //
-//   set buffer = str::repeat("\0" 32) :str mut
-//   set ok = pal::random::fill(buffer 32)
+//   set buffer = mire::str::repeat("\0" 32) :str mut
+//   set ok = mire::pal::random::fill(buffer 32)
 
 module random
 
@@ -23,7 +23,7 @@ pub fn fill: (buf :&mut str, length :i64) :bool {
     if base == 0 { return false }
     set total = 0 :i64 mut
     while total < length {
-        set received = host::sys_getrandom(host::advance(base total) length - total 0)
+        set received = mire::pal::host::sys::getrandom(mire::pal::host::advance(base total) length - total 0)
         if received <= 0 {
             // A kernel without the call still has the device.
             if !fill_from_device(base length) { return false }
@@ -36,18 +36,18 @@ pub fn fill: (buf :&mut str, length :i64) :bool {
 
 // Fill the whole buffer from the random device.
 fn fill_from_device: (base :ptr, length :i64) :bool {
-    set descriptor = host::sys_open(source_path() 0 0)
+    set descriptor = mire::pal::host::sys::open(source_path() 0 0)
     if descriptor < 0 { return false }
     set total = 0 :i64 mut
     while total < length {
-        set received = host::sys_read(descriptor host::advance(base total) length - total)
+        set received = mire::pal::host::sys::read(descriptor mire::pal::host::advance(base total) length - total)
         if received <= 0 {
-            host::sys_close(descriptor)
+            mire::pal::host::sys::close(descriptor)
             return false
         }
         set total += received
     }
-    host::sys_close(descriptor)
+    mire::pal::host::sys::close(descriptor)
     return true
 }
 
@@ -56,18 +56,18 @@ fn fill_from_device: (base :ptr, length :i64) :bool {
 // The byte is -1 when the source failed, so a caller can tell an unlucky
 // zero from a failure.
 pub fn byte: () :i64 {
-    set buffer = host::allocate(1)
+    set buffer = mire::pal::host::allocate(1)
     if buffer == 0 { return 0 - 1 }
-    set total = host::sys_getrandom(buffer 1 0)
+    set total = mire::pal::host::sys::getrandom(buffer 1 0)
     if total <= 0 {
         if !fill_from_device(buffer 1) {
-            host::release(buffer)
+            mire::pal::host::release(buffer)
             return 0 - 1
         }
-        host::release(buffer)
+        mire::pal::host::release(buffer)
         return 0
     }
-    set value = host::load_u8(buffer)
-    host::release(buffer)
+    set value = mire::pal::host::load::u8(buffer)
+    mire::pal::host::release(buffer)
     return value
 }

@@ -19,30 +19,30 @@ fn clock_monotonic: () :i64 { return 1 }
 fn clock_process: () :i64 { return 2 }
 
 // Wall-clock time in milliseconds.
-pub fn now_ms: () :i64 {
-    set nanoseconds = host::clock_ns(clock_realtime())
+pub fn now::ms: () :i64 {
+    set nanoseconds = mire::pal::host::clock::ns(clock_realtime())
     if nanoseconds < 0 { return nanoseconds }
     return nanoseconds / 1000000
 }
 
 // Wall-clock time in nanoseconds.
-pub fn now_ns: () :i64 { return host::clock_ns(clock_realtime()) }
+pub fn now::ns: () :i64 { return mire::pal::host::clock::ns(clock_realtime()) }
 
 // Monotonic clock in nanoseconds, for elapsed-time measurement.
-pub fn monotonic_ns: () :i64 { return host::clock_ns(clock_monotonic()) }
+pub fn monotonic::ns: () :i64 { return mire::pal::host::clock::ns(clock_monotonic()) }
 
 // A mark on the wall clock, to measure a span against.
-pub fn mark: () :i64 { return now_ms() }
+pub fn mark: () :i64 { return now::ms() }
 
 // Unix time in milliseconds.
-pub fn unix_ms: () :i64 { return now_ms() }
+pub fn unix::ms: () :i64 { return now::ms() }
 
 // Unix time in nanoseconds.
-pub fn unix_ns: () :i64 { return now_ns() }
+pub fn unix::ns: () :i64 { return now::ns() }
 
 // The CPU time the process has used, in nanoseconds.
 //
 // This is not the wall clock: a process that waits for the disk burns no
 // CPU, and a profiler that cannot tell the two apart reports the wait as
 // work.
-pub fn process_ns: () :i64 { return host::clock_ns(clock_process()) }
+pub fn process::ns: () :i64 { return mire::pal::host::clock::ns(clock_process()) }

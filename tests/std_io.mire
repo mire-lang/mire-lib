@@ -18,32 +18,32 @@ load mire::str
 
 @[test] pub fn out_write_reports_byte_count: () :bool {
     // "abc" is three bytes; a bare write adds nothing.
-    return out::write_n("abc" 3) == 3
+    return out::write::n("abc" 3) == 3
 }
 
 @[test] pub fn out_write_n_respects_count: () :bool {
     // A shorter count than the string length writes only the prefix.
-    return out::write_n("abcdef" 2) == 2
+    return out::write::n("abcdef" 2) == 2
 }
 
 @[test] pub fn out_write_n_survives_empty: () :bool {
     // Writing zero bytes is not an error.
-    return out::write_n("abc" 0) == 0
+    return out::write::n("abc" 0) == 0
 }
 
 @[test] pub fn out_print_i64_reports_length: () :bool {
     // 42 is two digits plus the newline the runtime appends.
-    return out::print_i64(42) == 3
+    return out::print::i64(42) == 3
 }
 
 @[test] pub fn out_print_i64_handles_negative: () :bool {
     // -7 is two characters, so two plus the newline.
-    return out::print_i64(-7) == 3
+    return out::print::i64(-7) == 3
 }
 
 @[test] pub fn out_print_i64_handles_min: () :bool {
     // The extreme value must still format rather than overflow the buffer.
-    set n = out::print_i64_no_newline(-9223372036854775807)
+    set n = out::print::i64::no::newline(-9223372036854775807)
     return n > 0
 }
 
@@ -63,15 +63,15 @@ load mire::str
 // ── err ────────────────────────────────────────────────────────────────────
 
 @[test] pub fn err_write_reports_byte_count: () :bool {
-    return err::write_n("abc" 3) == 3
+    return err::write::n("abc" 3) == 3
 }
 
 @[test] pub fn err_write_n_respects_count: () :bool {
-    return err::write_n("abcdef" 2) == 2
+    return err::write::n("abcdef" 2) == 2
 }
 
 @[test] pub fn err_print_i64_reports_length: () :bool {
-    return err::print_i64(42) == 3
+    return err::print::i64(42) == 3
 }
 
 @[test] pub fn err_fd_is_stderr: () :bool {
@@ -121,7 +121,7 @@ load mire::str
 @[test] pub fn in_is_tty_is_false_under_test: () :bool {
     // `mire test` does not attach a terminal to the test binary, so this must be
     // false. It is the check that a program can branch on "am I interactive".
-    return in::is_tty() == false
+    return in::is::tty() == false
 }
 
 @[test] pub fn in_byte_after_drain_is_eof: () :bool {
@@ -144,10 +144,10 @@ load mire::str
 }
 
 @[test] pub fn flat_is_tty_matches_stream: () :bool {
-    return std::is_tty() == in::is_tty()
+    return std::is::tty() == in::is::tty()
 }
 
 @[test] pub fn flat_read_byte_is_eof_after_drain: () :bool {
-    set rest = std::read_all()
-    return std::read_byte() == -1
+    set rest = std::read::all()
+    return std::read::byte() == -1
 }

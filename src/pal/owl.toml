@@ -4,6 +4,18 @@ entry = "mod.mire"
 
 # One file per category. The namespace is flat on purpose: `mire::pal::sbx`
 # is a category, not a directory with more categories inside it.
+#
+# The category names are also the names a program reaches them by:
+# `mire::pal::fs` gives the declarations of `fs.mire` the `fs` prefix. A
+# category is a namespace of its own, so a program that also has a module
+# called `fs` has two modules asking for one short name. The loader keeps the
+# first one loaded under `fs`, assigns the other its canonical path
+# (`pal.fs`, `kioto.fs`, ...) and warns about the duplicate. Both remain
+# reachable: `fs::exists` names the first, `mire::pal::fs::exists` always
+# names this category.
+#
+# `host` is the internal bridge to libc. It is loaded by the categories
+# themselves and is not part of the public surface.
 [exports]
 host = "host.mire"
 sbx = "sbx.mire"

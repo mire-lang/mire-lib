@@ -79,7 +79,7 @@ load mire::str
 load mire::std
 pub fn main: () {
     set data = in::all()
-    out::write_n(data str::len(data))
+    out::write::n(data str::len(data))
 }
 EOF
 ) || { echo; echo "aborting: cannot build probes"; exit 1; }
@@ -247,12 +247,12 @@ pub fn main: () {
     # to read by eye.
     err::print("abc")
     dasu(out::println("de"))
-    err::write_n("abcdef", 3)
-    dasu(out::write_n("abcdef", 3))
-    err::print_i64(42)
-    dasu(out::print_i64(42))
-    err::print_f64_no_newline(2.5)
-    dasu(out::print_f64_no_newline(2.5))
+    err::write::n("abcdef", 3)
+    dasu(out::write::n("abcdef", 3))
+    err::print::i64(42)
+    dasu(out::print::i64(42))
+    err::print::f64::no::newline(2.5)
+    dasu(out::print::f64::no::newline(2.5))
     dasu(out::print(""))
     out::flush()
 }
@@ -287,12 +287,12 @@ if [ -x "$P" ]; then
     check "stdout and stderr interleave in call order" "1 two 3 four " "$OUT"
 fi
 
-# ── 10. is_tty follows the actual stdin ─────────────────────────────────────
+# ── 10. is::tty follows the actual stdin ─────────────────────────────────────
 P=$(build tty <<'EOF'
 load mire::std
 pub fn main: () {
     // is_tty returns a bool; dasu takes an i64, so the branch is explicit.
-    if in::is_tty() { dasu(1) } else { dasu(0) }
+    if in::is::tty() { dasu(1) } else { dasu(0) }
 }
 EOF
 ) || true

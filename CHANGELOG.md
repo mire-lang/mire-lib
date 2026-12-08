@@ -2,6 +2,78 @@
 
 All notable changes to the mire standard library.
 
+## [2.1.5-beta] - 2026-12-04
+
+### Changed
+
+- **The public names are hierarchical.** Every public function and struct of
+  the library is now spelled with `::` between the parts of its name, and no
+  public name carries an underscore: `vec::push::i64` was `push_i64`,
+  `pal::panic::loc` was `panic_loc`, `pal::sbx::set::root` was
+  `set_root`. The rule is mechanical — each `_` of a name became `::` — so a
+  name says which namespace it belongs to and a reader can find the rest of
+  the family by the prefix. The declarations keep the `::`; the compiler
+  normalizes a call to the dotted form it emits.
+- **The status report is the version and the entry points.** `mire::status()`
+  answers with the version and one entry point per namespace, with a one-line
+  help for each; `mire::version()` returns the version on its own. Every path
+  it names is one a consumer can call, and the prefix of the path is the
+  namespace to load.
+- **The macros carry the namespace they belong to.** A macro is a function
+  with a `!` at the call, and it follows the rule of the rest of the surface:
+  `assert::eq!(actual expected "message")`, `assert::ne!(actual unexpected
+  "message")` and `trace::i64!(value)`. The keys of the manifest carry the
+  `::` too, quoted, because a bare key of a TOML table does not read a colon
+  as part of its name.
+- **Handles are slots in a table.** A platform handle is now
+  `generation * 65536 + (slot + 1)` over a fixed table, so a stale handle
+  fails instead of naming a different resource. `host::handle_block` returns
+  an `i64` and zero means failure.
+- **A category keeps its short name unless another module claimed it first.**
+  `mire::pal::fs` and a package's own `fs` both ask for the short name `fs`.
+  The first one loaded keeps it; the other is assigned its canonical path
+  (`pal.fs`, `kioto.fs`, ...) and the loader warns about the duplicate. Both
+  are reachable: the short form follows load order, and the canonical path
+  always names the module it spells.
+- **The sandbox root is the directory the program started in.** A program
+  that changes directory does not thereby widen the sandbox.
+- **The platform calls live in the package that owns them.** The runtime
+  bindings stay in `mire::aux::pal`; the categories of `mire::pal` are the
+  canonical home.
+- **`mire::aux::pal` no longer loads `mire::runtime::math`.** A load claims
+  the short name of the module it names, and this module is loaded by nearly
+  every program, so it used to take the name `math` away from the packages
+  that have a module called `math` before they could claim it themselves. A
+  program that wants the numeric services asks for them by name:
+  `load mire::runtime::math`.
+- **The floating-point helpers are gone from `mire::aux::pal`.**
+  `math_abs_f64`, `math_sqrt_f64` and `math_pow_f64` wrapped the runtime's
+  floating-point routines and had no callers; the routines themselves live in
+  `mire::runtime::math`, which is where a program reaches them now.
+- **The library reaches its own modules by their canonical path.** The streams
+  and the runtime bindings were reached by their short names, and the short
+  name of a module follows the order the modules were loaded in. The platform
+  layer has an umbrella module that asks for the same name, so a program that
+  loaded `mire::pal` took the name first and the calls failed: `err::print`
+  named the error category of the platform layer, and `pal::bytes_alloc` named
+  the umbrella, which has no such function. The canonical path always names
+  the module it spells, so that is what the library uses now.
+
+### Added
+
+- Processes, their streams and their channels.
+- Public keys and detached signatures in the platform layer.
+
+### Fixed
+
+- The platform layer reports the reason for a refusal instead of a bare
+  failure.
+- `arr::join` returns the string it built.
+- The package allowlist names the symbols the platform layer actually
+  reaches.
+- The tests of the platform layer reach the categories by their canonical
+  path, for the same reason the library does.
+
 ## [2.1.4-beta] - 2026-11-30
 
 ### Added

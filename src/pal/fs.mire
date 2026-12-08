@@ -21,39 +21,39 @@ fn file_mode: () :i64 { return 420 }
 
 // True when something exists at `path`.
 pub fn exists: (path :&str) :bool {
-    if !sbx::permit(path) { return false }
-    set flags = host::o_rdonly()
-    return host::sys_access(path flags) == 0
+    if !mire::pal::sbx::permit(path) { return false }
+    set flags = mire::pal::host::o::rdonly()
+    return mire::pal::host::sys::access(path flags) == 0
 }
 
 // Create a directory.
+//
+// A failure leaves the last error where it was: "the directory is already
+// there" and "the parent is missing" are two different mistakes and neither
+// of them is reported through the error code. A caller that needs to tell
+// them apart has to look at the filesystem.
 pub fn mkdir: (path :&str) :bool {
-    if !sbx::permit_or_error(path) { return false }
+    if !mire::pal::sbx::permit::or::error(path) { return false }
     set mode = directory_mode()
-    if host::sys_mkdir(path mode) != 0 {
-        host::fail_errno("could not create the directory")
-        return false
-    }
+    if mire::pal::host::sys::mkdir(path mode) != 0 { return false }
     return true
 }
 
 // Remove an empty directory.
+//
+// Like `mkdir`, a failure leaves the last error alone.
 pub fn rmdir: (path :&str) :bool {
-    if !sbx::permit_or_error(path) { return false }
-    if host::sys_rmdir(path) != 0 {
-        host::fail_errno("could not remove the directory")
-        return false
-    }
+    if !mire::pal::sbx::permit::or::error(path) { return false }
+    if mire::pal::host::sys::rmdir(path) != 0 { return false }
     return true
 }
 
 // Remove a file.
+//
+// Like `mkdir`, a failure leaves the last error alone.
 pub fn unlink: (path :&str) :bool {
-    if !sbx::permit_or_error(path) { return false }
-    if host::sys_unlink(path) != 0 {
-        host::fail_errno("could not remove the file")
-        return false
-    }
+    if !mire::pal::sbx::permit::or::error(path) { return false }
+    if mire::pal::host::sys::unlink(path) != 0 { return false }
     return true
 }
 
@@ -63,55 +63,72 @@ pub fn unlink: (path :&str) :bool {
 // the caller's business, not the platform layer's.
 pub fn remove: (path :&str) :bool {
     if path == "" {
-        host::set_error(host::err_invalid() "null or empty path")
+        mire::pal::host::set::error(mire::pal::host::err::invalid() "null or empty path")
         return false
     }
-    if !sbx::permit_or_error(path) { return false }
+    if !mire::pal::sbx::permit::or::error(path) { return false }
     if is_directory(path) {
-        if host::sys_rmdir(path) != 0 {
-            host::fail_errno("remove failed")
+        if mire::pal::host::sys::rmdir(path) != 0 {
+            mire::pal::host::fail::errno("remove failed")
             return false
         }
         return true
     }
-    if host::sys_unlink(path) != 0 {
-        host::fail_errno("remove failed")
+    if mire::pal::host::sys::unlink(path) != 0 {
+        mire::pal::host::fail::errno("remove failed")
         return false
     }
     return true
 }
 
 // Read a whole file. Returns an empty string when it cannot be read.
-pub fn read_file: (path :&str) :str {
-    if !sbx::permit_or_error(path) { return "" }
-    set flags = host::o_rdonly()
+//
+// The bytes come back whole: a file with a NUL in it is carried whole, and
+// the caller decides what those bytes mean.
+pub fn read::file: (path :&str) :str {
+    if !mire::pal::sbx::permit::or::error(path) { return "" }
+    set flags = mire::pal::host::o::rdonly()
     set mode = 0 :i64
-    set descriptor = host::sys_open(path flags mode)
+    set descriptor = mire::pal::host::sys::open(path flags mode)
     if descriptor < 0 { return "" }
     // The size is found with a seek, and a seek moves the position: the read
     // that follows would start at the end of the file and read nothing. The
     // position is put back where it was before the file is read.
-    set position = host::sys_lseek(descriptor 0 host::seek_current())
-    set size = host::sys_lseek(descriptor 0 host::seek_end())
-    if position >= 0 { host::sys_lseek(descriptor position host::seek_begin()) }
+    set position = mire::pal::host::sys::lseek(descriptor 0 mire::pal::host::seek::current())
+    set size = mire::pal::host::sys::lseek(descriptor 0 mire::pal::host::seek::end())
+    if position >= 0 { mire::pal::host::sys::lseek(descriptor position mire::pal::host::seek::begin()) }
     if size <= 0 {
-        host::sys_close(descriptor)
+        mire::pal::host::sys::close(descriptor)
         return ""
     }
-    set buffer = host::allocate(size)
+    set buffer = mire::pal::host::allocate(size)
     if buffer == 0 {
-        host::sys_close(descriptor)
+        mire::pal::host::sys::close(descriptor)
         return ""
     }
-    set total = host::sys_read(descriptor buffer size)
-    host::sys_close(descriptor)
+    set total = mire::pal::host::sys::read(descriptor buffer size)
+    mire::pal::host::sys::close(descriptor)
     if total <= 0 {
-        host::release(buffer)
+        mire::pal::host::release(buffer)
         return ""
     }
-    set copy = host::from_slice(buffer total)
-    host::release(buffer)
+    set copy = mire::pal::host::from::slice(buffer total)
+    mire::pal::host::release(buffer)
     return copy
+}
+
+// Read a whole file as text.
+//
+// A string is a NUL-terminated byte sequence, so a file that holds a NUL
+// byte cannot be carried whole in one: the text stops at the first NUL and
+// the rest of the file is out of reach. `read::file` is the byte-exact
+// reader; this one is the text reader, and it is the one a caller that
+// wants the contents of a file as text wants.
+pub fn read::text: (path :&str) :str {
+    set content = read::file(path)
+    set cut = mire::pal::host::first::nul(content)
+    if cut < 0 { return content }
+    return mire::str::substr(content 0 cut)
 }
 
 // Write bytes to a file, replacing what was in it.
@@ -121,56 +138,56 @@ pub fn read_file: (path :&str) :str {
 // written whole.
 pub fn write: (path :&str, data :&str, length :i64) :bool {
     if path == "" {
-        host::set_error(host::err_invalid() "null or empty path")
+        mire::pal::host::set::error(mire::pal::host::err::invalid() "null or empty path")
         return false
     }
     if length < 0 {
-        host::set_error(host::err_invalid() "negative length")
+        mire::pal::host::set::error(mire::pal::host::err::invalid() "negative length")
         return false
     }
-    if !sbx::permit_or_error(path) { return false }
-    set flags = host::o_wronly() | host::o_creat() | host::o_trunc()
+    if !mire::pal::sbx::permit::or::error(path) { return false }
+    set flags = mire::pal::host::o::wronly() | mire::pal::host::o::creat() | mire::pal::host::o::trunc()
     set mode = file_mode()
-    set descriptor = host::sys_open(path flags mode)
+    set descriptor = mire::pal::host::sys::open(path flags mode)
     if descriptor < 0 {
-        host::fail_errno("could not open the file")
+        mire::pal::host::fail::errno("could not open the file")
         return false
     }
     if length == 0 {
-        host::sys_close(descriptor)
+        mire::pal::host::sys::close(descriptor)
         return true
     }
     set source = (data :ptr)
     if source == 0 {
-        host::sys_close(descriptor)
-        host::set_error(host::err_invalid() "null buffer")
+        mire::pal::host::sys::close(descriptor)
+        mire::pal::host::set::error(mire::pal::host::err::invalid() "null buffer")
         return false
     }
     set written = 0 :i64 mut
     set failed = false :bool mut
     while written < length {
-        set count = host::sys_write(descriptor host::advance(source written) length - written)
+        set count = mire::pal::host::sys::write(descriptor mire::pal::host::advance(source written) length - written)
         if count <= 0 {
             set failed = true
             break
         }
         set written += count
     }
-    host::sys_close(descriptor)
+    mire::pal::host::sys::close(descriptor)
     if failed {
-        host::fail_errno("could not write the file")
+        mire::pal::host::fail::errno("could not write the file")
         return false
     }
     return true
 }
 
 // Extension of a path, without the dot.
-pub fn ext: (path :&str) :str { return host::extension(path) }
+pub fn ext: (path :&str) :str { return mire::pal::host::extension(path) }
 // Directory part of a path.
-pub fn dir: (path :&str) :str { return host::dir_name(path) }
+pub fn dir: (path :&str) :str { return mire::pal::host::dir::name(path) }
 
 // File name part of a path.
-pub fn name: (path :&str) :str { return host::base_name(path) }
+pub fn name: (path :&str) :str { return mire::pal::host::base::name(path) }
 
 // True when `path` is a regular file.
 //
@@ -178,62 +195,62 @@ pub fn name: (path :&str) :str { return host::base_name(path) }
 // cannot carry one, so the question is answered with two calls instead: a
 // path that opens as a directory is a directory, and a path that opens at
 // all is something else.
-pub fn is_file: (path :&str) :bool {
-    if !sbx::permit(path) { return false }
+pub fn is::file: (path :&str) :bool {
+    if !mire::pal::sbx::permit(path) { return false }
     if is_directory(path) { return false }
-    set flags = host::o_rdonly()
+    set flags = mire::pal::host::o::rdonly()
     set mode = 0 :i64
-    set descriptor = host::sys_open(path flags mode)
+    set descriptor = mire::pal::host::sys::open(path flags mode)
     if descriptor < 0 { return false }
-    host::sys_close(descriptor)
+    mire::pal::host::sys::close(descriptor)
     return true
 }
 
 // Copy a file.
 pub fn copy: (src :&str, dst :&str) :bool {
-    if !sbx::permit_or_error(src) { return false }
-    if !sbx::permit_or_error(dst) { return false }
-    set flags = host::o_rdonly() mut
+    if !mire::pal::sbx::permit::or::error(src) { return false }
+    if !mire::pal::sbx::permit::or::error(dst) { return false }
+    set flags = mire::pal::host::o::rdonly() mut
     set mode = 0 :i64
-    set source = host::sys_open(src flags mode)
+    set source = mire::pal::host::sys::open(src flags mode)
     if source < 0 { return false }
-    set flags = host::o_wronly() | host::o_creat() | host::o_trunc()
+    set flags = mire::pal::host::o::wronly() | mire::pal::host::o::creat() | mire::pal::host::o::trunc()
     set created = file_mode()
-    set target = host::sys_open(dst flags created)
+    set target = mire::pal::host::sys::open(dst flags created)
     if target < 0 {
-        host::sys_close(source)
+        mire::pal::host::sys::close(source)
         return false
     }
-    set buffer = host::allocate(8192)
+    set buffer = mire::pal::host::allocate(8192)
     if buffer == 0 {
-        host::sys_close(source)
-        host::sys_close(target)
+        mire::pal::host::sys::close(source)
+        mire::pal::host::sys::close(target)
         return false
     }
     set copied = 0 :i64 mut
     set failed = false :bool mut
     while true {
-        set total = host::sys_read(source buffer 8192)
+        set total = mire::pal::host::sys::read(source buffer 8192)
         if total < 0 {
             set failed = true
             break
         }
         if total == 0 { break }
-        set written = host::sys_write(target buffer total)
+        set written = mire::pal::host::sys::write(target buffer total)
         if written != total {
             set failed = true
             break
         }
         set copied += total
     }
-    host::release(buffer)
-    host::sys_close(source)
-    host::sys_close(target)
+    mire::pal::host::release(buffer)
+    mire::pal::host::sys::close(source)
+    mire::pal::host::sys::close(target)
     if failed {
         // A half-written copy is worse than none: the caller asked for a
         // copy and got something that is not the file.
-        host::fail_errno("could not copy the file")
-        host::sys_unlink(dst)
+        mire::pal::host::fail::errno("could not copy the file")
+        mire::pal::host::sys::unlink(dst)
         return false
     }
     return true
@@ -241,10 +258,10 @@ pub fn copy: (src :&str, dst :&str) :bool {
 
 // Move a file.
 pub fn move: (src :&str, dst :&str) :bool {
-    if !sbx::permit_or_error(src) { return false }
-    if !sbx::permit_or_error(dst) { return false }
-    if host::sys_rename(src dst) != 0 {
-        host::fail_errno("could not move the file")
+    if !mire::pal::sbx::permit::or::error(src) { return false }
+    if !mire::pal::sbx::permit::or::error(dst) { return false }
+    if mire::pal::host::sys::rename(src dst) != 0 {
+        mire::pal::host::fail::errno("could not move the file")
         return false
     }
     return true
@@ -252,10 +269,10 @@ pub fn move: (src :&str, dst :&str) :bool {
 
 // Change the mode of a path. `mode` is an octal string, as in chmod(1).
 pub fn chmod: (path :&str, mode :&str) :bool {
-    if !sbx::permit_or_error(path) { return false }
-    set value = host::octal(mode)
-    if host::sys_chmod(path value) != 0 {
-        host::fail_errno("could not change the mode")
+    if !mire::pal::sbx::permit::or::error(path) { return false }
+    set value = mire::pal::host::octal(mode)
+    if mire::pal::host::sys::chmod(path value) != 0 {
+        mire::pal::host::fail::errno("could not change the mode")
         return false
     }
     return true
@@ -266,10 +283,10 @@ pub fn chmod: (path :&str, mode :&str) :bool {
 // A path that opens with O_DIRECTORY is a directory; a path that does not
 // open at all is not one.
 fn is_directory: (path :&str) :bool {
-    set flags = host::o_rdonly() | host::o_directory()
+    set flags = mire::pal::host::o::rdonly() | mire::pal::host::o::directory()
     set mode = 0 :i64
-    set descriptor = host::sys_open(path flags mode)
+    set descriptor = mire::pal::host::sys::open(path flags mode)
     if descriptor < 0 { return false }
-    host::sys_close(descriptor)
+    mire::pal::host::sys::close(descriptor)
     return true
 }

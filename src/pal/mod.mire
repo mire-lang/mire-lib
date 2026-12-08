@@ -39,6 +39,22 @@
 //   load mire::pal::fs
 //   load mire::pal::proc
 //
+// A category is a namespace, so a program that has a module called `fs`
+// ends up with two modules asking for the short name `fs`. The loader gives
+// the name to the first one loaded and assigns the other its canonical path
+// (`pal.fs` for this category, `kioto.fs` for Kioto's), and it warns about
+// the duplicate. Both stay reachable:
+//
+//   fs::exists               the first module loaded under `fs`
+//   mire::pal::fs::exists    always this category
+//
+// A program that has a module of its own for a category should spell the
+// call with the canonical path. The short form follows load order, which is
+// exactly the ambiguity the canonical path avoids.
+//
+// `host` is the internal bridge to libc; the categories load it themselves
+// and programs do not normally name it.
+//
 // The declarations name the symbols the machine actually provides: the
 // libc calls, reached through `mire::pal::host`, and the few runtime symbols
 // that have no libc equivalent. The runtime bindings - the managed

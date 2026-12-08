@@ -2,7 +2,7 @@
 //
 // A secure block is wiped before it is released, so a secret that lived in
 // it does not stay readable in the freed pages. A secure block is released
-// with `free`, not with `mem::free`.
+// with `free`, not with `mire::pal::mem::free`.
 //
 // The block carries its own size in the word before it, because the size is
 // what the wipe needs and the caller only has the address.
@@ -13,29 +13,29 @@ load mire::pal::host
 
 // Allocate memory that is wiped on release. Returns null on failure.
 pub fn alloc: (size :i64) :ptr {
-    if size <= 0 { return host::null_ptr() }
+    if size <= 0 { return mire::pal::host::null::ptr() }
     // The header word holds the size, and the payload starts after it.
-    set block = host::allocate(size + 8)
+    set block = mire::pal::host::allocate(size + 8)
     if block == 0 {
-        host::set_error(host::err_no_mem() "out of memory")
-        return host::null_ptr()
+        mire::pal::host::set::error(mire::pal::host::err::no::mem() "out of memory")
+        return mire::pal::host::null::ptr()
     }
     set base = block mut
     set base[0] = size
-    host::zero(host::advance(block 8) size)
-    return host::advance(block 8)
+    mire::pal::host::zero(mire::pal::host::advance(block 8) size)
+    return mire::pal::host::advance(block 8)
 }
 
 // Release a secure block, wiping it first.
 pub fn free: (p :ptr) {
     if p == 0 { return }
-    set header = host::advance(p 0 - 8)
-    set size = host::load_u64(header)
+    set header = mire::pal::host::advance(p 0 - 8)
+    set size = mire::pal::host::load::u64(header)
     if size > 0 {
         // The header is wiped too: the size of a secret is not a secret,
         // but the header and the payload share a page and the wipe is
         // cheaper over both.
-        host::zero(header size + 8)
+        mire::pal::host::zero(header size + 8)
     }
-    host::release(header)
+    mire::pal::host::release(header)
 }

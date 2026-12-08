@@ -5,7 +5,7 @@
 // socket cannot be planted where nobody would find it.
 //
 // A unix listener is a listener handle, so it is closed with
-// `listener::close`; the connect side is a socket handle.
+// `mire::pal::listener::close`; the connect side is a socket handle.
 
 module unix
 
@@ -44,24 +44,24 @@ fn socket_mode: () :i64 { return 384 }
 // Returns the address, and its length is `unix_length(path)`. A null address
 // means the path was refused.
 fn unix_address: (path :&str) :ptr {
-    set nothing = host::null_ptr()
+    set nothing = mire::pal::host::null::ptr()
     if path == "" { return nothing }
-    if host::byte_at(path 0) != 47 { return nothing }
-    set size = str::len(path)
+    if mire::pal::host::byte::at(path 0) != 47 { return nothing }
+    set size = mire::str::len(path)
     if size <= 0 || size >= path_capacity() { return nothing }
-    set name = host::base_name(path)
+    set name = mire::pal::host::base::name(path)
     if name == "" || name == "." || name == ".." { return nothing }
     if !parent_is_directory(path) { return nothing }
 
-    set address = host::block(16)
+    set address = mire::pal::host::block(16)
     if address == 0 { return nothing }
-    host::store_u16(address family_unix())
+    mire::pal::host::store::u16(address family_unix())
     set index = 0 :i64 mut
     while index < size {
-        host::store_u8(host::advance(address name_offset() + index) host::byte_at(path index))
+        mire::pal::host::store::u8(mire::pal::host::advance(address name_offset() + index) mire::pal::host::byte::at(path index))
         set index += 1
     }
-    host::store_u8(host::advance(address name_offset() + size) 0)
+    mire::pal::host::store::u8(mire::pal::host::advance(address name_offset() + size) 0)
     return address
 }
 
@@ -70,22 +70,22 @@ fn unix_address: (path :&str) :ptr {
 // The address is the family, the name of the socket, and the terminator that
 // ends it.
 fn unix_length: (path :&str) :i64 {
-    return name_offset() + str::len(path) + 1
+    return name_offset() + mire::str::len(path) + 1
 }
 
 // True when the directory that holds `path` is a directory that is there.
 fn parent_is_directory: (path :&str) :bool {
-    set cut = host::last_byte(path 47)
+    set cut = mire::pal::host::last::byte(path 47)
     if cut < 0 { return false }
     set parent = "/" :str mut
     if cut > 0 {
-        set parent = str::substr(path 0 cut)
+        set parent = mire::str::substr(path 0 cut)
     }
-    set flags = host::o_rdonly() | host::o_directory() | host::o_cloexec()
+    set flags = mire::pal::host::o::rdonly() | mire::pal::host::o::directory() | mire::pal::host::o::cloexec()
     set mode = 0 :i64
-    set descriptor = host::sys_open(parent flags mode)
+    set descriptor = mire::pal::host::sys::open(parent flags mode)
     if descriptor < 0 { return false }
-    host::sys_close(descriptor)
+    mire::pal::host::sys::close(descriptor)
     return true
 }
 
@@ -93,35 +93,35 @@ fn parent_is_directory: (path :&str) :bool {
 // cannot be made.
 pub fn connect: (path :&str, flags :i32) :i64 {
     if flags != stream() {
-        host::set_error(host::err_invalid() "unknown kind of unix socket")
+        mire::pal::host::set::error(mire::pal::host::err::invalid() "unknown kind of unix socket")
         return 0
     }
     set address = unix_address(path)
     if address == 0 {
-        host::set_error(host::err_invalid() "the path is not a usable unix socket path")
+        mire::pal::host::set::error(mire::pal::host::err::invalid() "the path is not a usable unix socket path")
         return 0
     }
     set length = unix_length(path)
-    set descriptor = host::sys_socket(family_unix() sock_stream() | sock_cloexec() 0)
+    set descriptor = mire::pal::host::sys::socket(family_unix() sock_stream() | sock_cloexec() 0)
     if descriptor < 0 {
-        host::fail_errno("could not open the socket")
-        host::release(address)
+        mire::pal::host::fail::errno("could not open the socket")
+        mire::pal::host::release(address)
         return 0
     }
-    if host::sys_connect(descriptor address length) != 0 {
-        host::fail_errno("could not connect")
-        host::sys_close(descriptor)
-        host::release(address)
+    if mire::pal::host::sys::connect(descriptor address length) != 0 {
+        mire::pal::host::fail::errno("could not connect")
+        mire::pal::host::sys::close(descriptor)
+        mire::pal::host::release(address)
         return 0
     }
-    host::release(address)
-    set block = host::handle_block(host::kind_socket() 1)
+    mire::pal::host::release(address)
+    set block = mire::pal::host::handle::block(mire::pal::host::kind::socket() 1)
     if block == 0 {
-        host::sys_close(descriptor)
+        mire::pal::host::sys::close(descriptor)
         return 0
     }
-    host::set_payload_u64(block 0 descriptor)
-    return (block :i64)
+    mire::pal::host::set::payload::u64(block 0 descriptor)
+    return block
 }
 
 // Listen on a unix socket path. Returns a handle, or 0 when the path cannot
@@ -131,41 +131,41 @@ pub fn connect: (path :&str, flags :i32) :i64 {
 // listener removes it when it closes.
 pub fn bind: (path :&str, flags :i32) :i64 {
     if flags != stream() {
-        host::set_error(host::err_invalid() "unknown kind of unix socket")
+        mire::pal::host::set::error(mire::pal::host::err::invalid() "unknown kind of unix socket")
         return 0
     }
     set address = unix_address(path)
     if address == 0 {
-        host::set_error(host::err_invalid() "the path is not a usable unix socket path")
+        mire::pal::host::set::error(mire::pal::host::err::invalid() "the path is not a usable unix socket path")
         return 0
     }
     set length = unix_length(path)
-    set descriptor = host::sys_socket(family_unix() sock_stream() | sock_cloexec() 0)
+    set descriptor = mire::pal::host::sys::socket(family_unix() sock_stream() | sock_cloexec() 0)
     if descriptor < 0 {
-        host::fail_errno("could not open the socket")
-        host::release(address)
+        mire::pal::host::fail::errno("could not open the socket")
+        mire::pal::host::release(address)
         return 0
     }
-    set bound = host::sys_bind(descriptor address length)
+    set bound = mire::pal::host::sys::bind(descriptor address length)
     if bound != 0 {
-        host::fail_errno("could not bind the path")
-        host::sys_close(descriptor)
-        host::release(address)
+        mire::pal::host::fail::errno("could not bind the path")
+        mire::pal::host::sys::close(descriptor)
+        mire::pal::host::release(address)
         return 0
     }
-    host::release(address)
-    set changed = host::sys_chmod(path socket_mode())
+    mire::pal::host::release(address)
+    set changed = mire::pal::host::sys::chmod(path socket_mode())
     if changed != 0 {
-        host::fail_errno("could not change the mode of the socket")
-        host::sys_close(descriptor)
-        host::sys_unlink(path)
+        mire::pal::host::fail::errno("could not change the mode of the socket")
+        mire::pal::host::sys::close(descriptor)
+        mire::pal::host::sys::unlink(path)
         return 0
     }
-    if host::sys_listen(descriptor 128) != 0 {
-        host::fail_errno("could not listen on the path")
-        host::sys_close(descriptor)
-        host::sys_unlink(path)
+    if mire::pal::host::sys::listen(descriptor 128) != 0 {
+        mire::pal::host::fail::errno("could not listen on the path")
+        mire::pal::host::sys::close(descriptor)
+        mire::pal::host::sys::unlink(path)
         return 0
     }
-    return listener::adopt(descriptor path)
+    return mire::pal::listener::adopt(descriptor path)
 }

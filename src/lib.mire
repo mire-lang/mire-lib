@@ -1,4 +1,4 @@
-// Mire Standard Library v2.1.3-beta
+// Mire Standard Library v2.1.5-beta
 // Reorganized stdlib: alloc/, std/, aux/
 //
 // This is the main entry point. It re-exports all public modules.
@@ -20,13 +20,19 @@ load mire::std
 // aux/ - Auxiliary: macros, panic, test, startup, backtrace
 load mire::aux::macros
 
+// ── version() ──────────────────────────────────────────────────────────
+// The version this package declares. A consumer that checks the version of
+// the library it links against reads it from here.
+pub fn version: () :str {
+    return "2.1.5-beta"
+}
+
 // ── status() ──────────────────────────────────────────────────────────
-// Returns a phpinfo-style console report of the library: name, version,
-// build profile, runtime tier, exported modules, and configuration.
-// Intended for `use dasu(mire::status())` or direct `use mire::status()`
-// to inspect what a loaded library provides.
+// The version of the library and one entry point per namespace, with a
+// one-line help for each. Intended for `use dasu(mire::status())` or direct
+// `use mire::status()` to see what the loaded library offers.
 pub fn status: () :str {
     // Kept as one literal: a `report + ...` chain this long is mis-compiled
     // by the current optimizer (lines get reordered).
-    return "════════════════════════════════════════════════════════════════\nLibrary:      mire\nVersion:      2.1.3-beta\nStatus:       beta (active)\nABI:          mire >=0.15.0, abi 1\nDescription:  Core library for Mire - vec, map, str, arr, bytes, maybe, result, std, macros\nRuntime:      Mire / Avenys (minimal tier)\nRegistry:     mor\nNamespaces:\n  mire::alloc   vec, map, str, arr, bytes, maybe, result\n  mire::std     in, out, err (PAL-backed streams)\n  mire::aux     macros, pal (PAL C ABI bindings)\nExports:      vec, map, str, arr, bytes, maybe, result, std, prelude, macros\nDependencies: none (independent package)\nNative:       none\nKnown limits: beta; JSON and TOML live in ilogical::format (pure Mire)\n════════════════════════════════════════════════════════════════\n"
+    return "Library: mire\nVersion: 2.1.5-beta\nEntry points:\n  mire::vec::push::i64          append a value to a vector\n  mire::map::set::i64           write a value under a key\n  mire::str::len                length of a string in bytes\n  mire::arr::join               join an array into a string\n  mire::bytes::alloc            allocate a byte buffer\n  mire::maybe::some::i64        a value that may be absent\n  mire::result::ok::i64         a value that may fail\n  mire::std::out::println       write a line to the standard output\n  mire::std::in::line           read a line from the standard input\n  mire::std::err::println       write a line to the standard error\n  mire::aux::pal::io::write     write to a standard stream (flat runtime bindings)\n  mire::runtime::math::sqrt     square root of a number\n  mire::runtime::list::total    sum the numbers of a list\n  mire::pal::fs::exists         does a path exist\n  mire::pal::file::read         read from an open file\n  mire::pal::dir::open          open a directory\n  mire::pal::root::open         open a sandbox root\n  mire::pal::sbx::set::root     set the sandbox root of the program\n  mire::pal::err::last          the reason for the last refusal\n  mire::pal::mem::alloc         allocate memory\n  mire::pal::secure::alloc      allocate memory the runtime keeps\n  mire::pal::env::get           read an environment variable\n  mire::pal::proc::capture      run a command and capture its output\n  mire::pal::process::exit      end the process\n  mire::pal::channel::create    create a channel\n  mire::pal::thread::join       wait for a thread\n  mire::pal::time::now::ns      wall-clock time in nanoseconds\n  mire::pal::cpu::count         number of CPUs\n  mire::pal::random::fill       fill a buffer with random bytes\n  mire::pal::hash::sha256::hex  sha-256 of a message, in hex\n  mire::pal::encode::base64     encode bytes in base64\n  mire::pal::secret::create     create a secret key\n  mire::pal::pubkey::verify     verify a detached signature\n  mire::pal::socket::connect    connect to a socket\n  mire::pal::listener::bind     bind a listener to a port\n  mire::pal::unix::connect      connect to a unix socket\n  mire::pal::stdin::read        read from the standard input\n  mire::pal::stdio::write       write to a standard stream\n  mire::pal::tty::read::line    read a line from the terminal\n  mire::pal::io::print::err     write to the standard error\n  mire::pal::backend::register  register a backend"
 }

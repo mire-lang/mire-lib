@@ -21,46 +21,51 @@ fn second_descriptor: () :i64 { return 4 }
 pub fn create: () :i64 {
     // The C library writes the two descriptors of the pipe into a buffer of
     // its own: they are two numbers, one after the other.
-    set descriptors = host::block(1)
+    set descriptors = mire::pal::host::block(1)
     if descriptors == 0 { return 0 }
-    if host::sys_pipe(descriptors) != 0 {
-        host::fail_errno("could not create the pipe")
-        host::release(descriptors)
+    if mire::pal::host::sys::pipe(descriptors) != 0 {
+        mire::pal::host::fail::errno("could not create the pipe")
+        mire::pal::host::release(descriptors)
         return 0
     }
-    set reader = host::load_u32(descriptors)
-    set writer = host::load_u32(host::advance(descriptors second_descriptor()))
-    host::release(descriptors)
+    set reader = mire::pal::host::load::u32(descriptors)
+    set writer = mire::pal::host::load::u32(mire::pal::host::advance(descriptors second_descriptor()))
+    mire::pal::host::release(descriptors)
 
-    set block = host::handle_block(host::kind_channel() 2)
+    set block = mire::pal::host::handle::block(mire::pal::host::kind::channel() 2)
     if block == 0 {
-        host::sys_close(reader)
-        host::sys_close(writer)
+        mire::pal::host::sys::close(reader)
+        mire::pal::host::sys::close(writer)
         return 0
     }
-    host::set_payload_u64(block 0 reader)
-    host::set_payload_u64(block 1 writer)
-    return (block :i64)
+    mire::pal::host::set::payload::u64(block 0 reader)
+    mire::pal::host::set::payload::u64(block 1 writer)
+    return block
 }
 
 // Send bytes over a channel. Returns the number of bytes sent.
 pub fn send: (ch :i64, data :&str, len :i64) :i64 {
-    set handle = host::typed_handle(ch host::kind_channel())
+    set handle = mire::pal::host::typed::handle(ch mire::pal::host::kind::channel())
     if handle == 0 { return 0 - 1 }
     if len <= 0 { return 0 - 1 }
     set base = (data :ptr)
     if base == 0 { return 0 - 1 }
-    return host::sys_write(host::payload_u64(handle 1) base len)
+    return mire::pal::host::sys::write(mire::pal::host::payload::u64(handle 1) base len)
 }
 
 // Receive bytes into `buf`. Returns the number of bytes read.
+//
+// A capacity of zero receives nothing and is not a failure, and neither is
+// a receive on a channel that is closed or was never open: the end of the
+// stream and a channel with nothing to give are the same answer, and a
+// caller that wants to tell them apart can wait on the channel first.
 pub fn recv: (ch :i64, buf :&mut str, cap :i64) :i64 {
-    set handle = host::typed_handle(ch host::kind_channel())
-    if handle == 0 { return 0 - 1 }
-    if cap <= 0 { return 0 - 1 }
+    set handle = mire::pal::host::typed::handle(ch mire::pal::host::kind::channel())
+    if handle == 0 { return 0 }
+    if cap <= 0 { return 0 }
     set base = (buf :ptr)
-    if base == 0 { return 0 - 1 }
-    return host::sys_read(host::payload_u64(handle 0) base cap)
+    if base == 0 { return 0 }
+    return mire::pal::host::sys::read(mire::pal::host::payload::u64(handle 0) base cap)
 }
 
 // Wait for bytes to arrive.
@@ -70,18 +75,18 @@ pub fn recv: (ch :i64, buf :&mut str, cap :i64) :i64 {
 // cancellation cannot sit in a blocking read, because then it would never
 // notice the request to stop.
 pub fn wait: (ch :i64, timeout_ms :i64) :i64 {
-    set handle = host::typed_handle(ch host::kind_channel())
+    set handle = mire::pal::host::typed::handle(ch mire::pal::host::kind::channel())
     if handle == 0 { return 0 - 1 }
-    return host::wait_readable(host::payload_u64(handle 0) timeout_ms)
+    return mire::pal::host::wait::readable(mire::pal::host::payload::u64(handle 0) timeout_ms)
 }
 
 // Close a channel.
 pub fn close: (ch :i64) {
-    set handle = host::typed_handle(ch host::kind_channel())
+    set handle = mire::pal::host::typed::handle(ch mire::pal::host::kind::channel())
     if handle == 0 { return }
-    set reader = host::payload_u64(handle 0)
-    set writer = host::payload_u64(handle 1)
-    if reader >= 0 { host::sys_close(reader) }
-    if writer >= 0 { host::sys_close(writer) }
-    host::release_handle(handle)
+    set reader = mire::pal::host::payload::u64(handle 0)
+    set writer = mire::pal::host::payload::u64(handle 1)
+    if reader >= 0 { mire::pal::host::sys::close(reader) }
+    if writer >= 0 { mire::pal::host::sys::close(writer) }
+    mire::pal::host::release::handle(handle)
 }

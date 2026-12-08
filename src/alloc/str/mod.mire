@@ -101,11 +101,11 @@ pub fn to: () {
 
 // ── concat / copy ───────────────────────────────────────────────
 pub fn concat: (left :&str, right :&str) :str { return rt_string_concat(left, right) }
-pub fn concat_literal_i64: (prefix :&str, value :i64) :str { return rt_string_concat_literal_i64(prefix, value) }
+pub fn concat::literal::i64: (prefix :&str, value :i64) :str { return rt_string_concat_literal_i64(prefix, value) }
 
 // Append to a string that the caller owns exclusively (refcount == 1).
 // Reuses the string's buffer when possible to avoid allocation.
-pub fn push_str: (value :str, suffix :&str) :str { return rt_string_append_owned(value, suffix) }
+pub fn push::str: (value :str, suffix :&str) :str { return rt_string_append_owned(value, suffix) }
 pub fn copy: (s :&str) :str { return rt_string_copy(s) }
 
 // ── memcpy ──────────────────────────────────────────────────────
@@ -113,7 +113,7 @@ pub fn copy: (s :&str) :str { return rt_string_copy(s) }
 pub fn memcpy: (dst :ptr, src :ptr, size :i64) { rt_memcpy_fast(dst, src, size) }
 
 // Pointer arithmetic: add byte offset to pointer.
-pub fn ptr_add: (p :ptr, delta :i64) :ptr { return rt_ptr_add(p, delta) }
+pub fn ptr::add: (p :ptr, delta :i64) :ptr { return rt_ptr_add(p, delta) }
 
 // ── is ──────────────────────────────────────────────────────────
 pub fn is: () {

@@ -13,5 +13,5 @@ load mire::pal::host
 // program wrote are flushed before the process ends: a program that
 // printed a line and ended should not lose the line.
 pub fn exit: (status_code :i64) {
-    host::sys_exit(status_code)
+    mire::pal::host::sys::exit(status_code)
 }
