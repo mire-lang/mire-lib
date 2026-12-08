@@ -15,8 +15,8 @@ load mire::vec
 
 @[test]
 pub fn unsafe_scope_opens_and_reports_its_depth: () :bool {
-    set opened = mire::pal::sbx::set_unsafe(1)
-    set depth = mire::pal::sbx::unsafe_depth()
+    set opened = mire::pal::sbx::set::unsafe(1)
+    set depth = mire::pal::sbx::unsafe::depth()
     return opened && depth == 1
 }
 
@@ -24,37 +24,37 @@ pub fn unsafe_scope_opens_and_reports_its_depth: () :bool {
 pub fn a_path_outside_the_root_is_denied: () :bool {
     // The unsafe scope is closed first: it outlives a single test, and a scope
     // that is open permits every path, which would make the denial vacuous.
-    mire::pal::sbx::set_unsafe(0)
-    mire::pal::sbx::set_root("/tmp/opencode")
+    mire::pal::sbx::set::unsafe(0)
+    mire::pal::sbx::set::root("/tmp/opencode")
     return mire::pal::sbx::permit("/etc/hostname") == false
 }
 
 @[test]
 pub fn a_path_inside_the_root_is_permitted: () :bool {
-    mire::pal::sbx::set_unsafe(0)
-    mire::pal::sbx::set_root("/tmp/opencode")
+    mire::pal::sbx::set::unsafe(0)
+    mire::pal::sbx::set::root("/tmp/opencode")
     return mire::pal::sbx::permit("/tmp/opencode/file.txt")
 }
 
 @[test]
 pub fn the_denial_reason_is_readable: () :bool {
-    mire::pal::sbx::set_unsafe(0)
-    mire::pal::sbx::set_root("/tmp/opencode")
-    mire::pal::sbx::permit_or_error("/etc/hostname")
-    return str::len(mire::pal::sbx::reason_text()) > 0
+    mire::pal::sbx::set::unsafe(0)
+    mire::pal::sbx::set::root("/tmp/opencode")
+    mire::pal::sbx::permit::or::error("/etc/hostname")
+    return str::len(mire::pal::sbx::reason::text()) > 0
 }
 
 // ── errors ───────────────────────────────────────────────────────────────────
 
 @[test]
 pub fn a_denied_path_records_an_error: () :bool {
-    mire::pal::sbx::set_unsafe(0)
-    mire::pal::sbx::set_root("/tmp/opencode")
+    mire::pal::sbx::set::unsafe(0)
+    mire::pal::sbx::set::root("/tmp/opencode")
     mire::pal::err::clear()
     set before = mire::pal::err::last()
     // The read is refused, and the refusal is what puts an error on the
     // channel.
-    set content = mire::pal::fs::read_file("/etc/hostname")
+    set content = mire::pal::fs::read::file("/etc/hostname")
     set after = mire::pal::err::last()
     return content == "" && after != before
 }
@@ -101,12 +101,12 @@ pub fn random_bytes_are_filled: () :bool {
 
 @[test]
 pub fn the_wall_clock_moves: () :bool {
-    return mire::pal::time::now_ms() > 0
+    return mire::pal::time::now::ms() > 0
 }
 
 @[test]
 pub fn the_monotonic_clock_moves: () :bool {
-    return mire::pal::time::monotonic_ns() > 0
+    return mire::pal::time::monotonic::ns() > 0
 }
 
 @[test]
@@ -123,7 +123,7 @@ pub fn the_working_directory_is_known: () :bool {
 
 @[test]
 pub fn a_file_can_be_written_and_read_back: () :bool {
-    mire::pal::sbx::set_unsafe(1)
+    mire::pal::sbx::set::unsafe(1)
     set dir = "/tmp/opencode/mire-pal-test"
     set path = dir + "/probe.txt"
     mire::pal::fs::mkdir(dir)
@@ -139,7 +139,7 @@ pub fn a_file_can_be_written_and_read_back: () :bool {
     set written = mire::pal::file::write(handle "pal probe" 9)
     mire::pal::file::close(handle)
     mire::pal::root::close(root)
-    set content = mire::pal::fs::read_file(path)
+    set content = mire::pal::fs::read::file(path)
     mire::pal::fs::unlink(path)
     mire::pal::fs::rmdir(dir)
     return written == 9 && content == "pal probe"
@@ -147,7 +147,7 @@ pub fn a_file_can_be_written_and_read_back: () :bool {
 
 @[test]
 pub fn a_directory_can_be_walked: () :bool {
-    mire::pal::sbx::set_unsafe(1)
+    mire::pal::sbx::set::unsafe(1)
     set dir = "/tmp/opencode/mire-pal-test-walk"
     set path = dir + "/probe.txt"
     mire::pal::fs::mkdir(dir)
@@ -168,7 +168,7 @@ pub fn a_directory_can_be_walked: () :bool {
         return false
     }
     set buffer = str::repeat("\0" 256) :str mut
-    set count = mire::pal::dir::next_name(listing buffer 256)
+    set count = mire::pal::dir::next::name(listing buffer 256)
     mire::pal::dir::close(listing)
     mire::pal::root::close(root)
     mire::pal::fs::unlink(path)
@@ -178,7 +178,7 @@ pub fn a_directory_can_be_walked: () :bool {
 
 @[test]
 pub fn a_path_is_split_into_its_parts: () :bool {
-    mire::pal::sbx::set_unsafe(1)
+    mire::pal::sbx::set::unsafe(1)
     return mire::pal::fs::name("/tmp/opencode/probe.txt") == "probe.txt" && mire::pal::fs::ext("/tmp/opencode/probe.txt") == "txt"
 }
 
@@ -191,7 +191,7 @@ pub fn a_process_is_captured_without_a_shell: () :bool {
     set output = mire::pal::proc::capture("echo" args)
     // The argument arrives as one piece: a shell would have split it on the
     // space, and a caller that meant one argument would see two words.
-    return str::len(output) > 0 && mire::pal::proc::last_exit() == 0
+    return str::len(output) > 0 && mire::pal::proc::last::exit() == 0
 }
 
 @[test]
@@ -275,22 +275,22 @@ pub fn sha256_of_the_empty_string_is_the_known_digest: () :bool {
     set buffer = str::repeat("\0" 64) :str mut
     if mire::pal::hash::sha256("" 0 buffer 32) != 32 { return false }
     // The digest of nothing at all, byte for byte.
-    return host::byte_at(buffer 0) == 227
-        && host::byte_at(buffer 1) == 176
-        && host::byte_at(buffer 2) == 196
-        && host::byte_at(buffer 3) == 66
-        && host::byte_at(buffer 31) == 85
+    return host::byte::at(buffer 0) == 227
+        && host::byte::at(buffer 1) == 176
+        && host::byte::at(buffer 2) == 196
+        && host::byte::at(buffer 3) == 66
+        && host::byte::at(buffer 31) == 85
 }
 
 @[test]
 pub fn sha512_of_the_empty_string_is_the_known_digest: () :bool {
     set buffer = str::repeat("\0" 128) :str mut
     if mire::pal::hash::sha512("" 0 buffer 64) != 64 { return false }
-    return host::byte_at(buffer 0) == 207
-        && host::byte_at(buffer 1) == 131
-        && host::byte_at(buffer 2) == 225
-        && host::byte_at(buffer 3) == 53
-        && host::byte_at(buffer 63) == 62
+    return host::byte::at(buffer 0) == 207
+        && host::byte::at(buffer 1) == 131
+        && host::byte::at(buffer 2) == 225
+        && host::byte::at(buffer 3) == 53
+        && host::byte::at(buffer 63) == 62
 }
 
 // ── keys ─────────────────────────────────────────────────────────────────────
@@ -299,7 +299,7 @@ pub fn sha512_of_the_empty_string_is_the_known_digest: () :bool {
 pub fn a_signature_verifies_against_its_public_key: () :bool {
     set secret = mire::pal::secret::create(mire::pal::secret::ed25519())
     if secret == 0 { return false }
-    set public = mire::pal::secret::public_key(secret)
+    set public = mire::pal::secret::public::key(secret)
     if public == 0 {
         mire::pal::secret::close(secret)
         return false
@@ -316,7 +316,7 @@ pub fn a_signature_verifies_against_its_public_key: () :bool {
 pub fn a_signature_does_not_verify_against_another_message: () :bool {
     set secret = mire::pal::secret::create(mire::pal::secret::ed25519())
     if secret == 0 { return false }
-    set public = mire::pal::secret::public_key(secret)
+    set public = mire::pal::secret::public::key(secret)
     set signature = str::repeat("\0" 128) :str mut
     set signed = mire::pal::secret::sign(secret "the message" 11 signature 64)
     set verified = mire::pal::pubkey::verify(public "another message" 14 signature signed)
@@ -329,7 +329,7 @@ pub fn a_signature_does_not_verify_against_another_message: () :bool {
 pub fn the_public_key_is_thirty_two_bytes: () :bool {
     set secret = mire::pal::secret::create(mire::pal::secret::ed25519())
     if secret == 0 { return false }
-    set public = mire::pal::secret::public_key(secret)
+    set public = mire::pal::secret::public::key(secret)
     set buffer = str::repeat("\0" 64) :str mut
     set total = mire::pal::pubkey::bytes(public buffer 32)
     mire::pal::pubkey::close(public)
@@ -343,7 +343,7 @@ pub fn a_signature_over_a_file_verifies_against_a_key: () :bool {
     // the shape a release signature arrives in.
     set secret = mire::pal::secret::create(mire::pal::secret::ed25519())
     if secret == 0 { return false }
-    set public = mire::pal::secret::public_key(secret)
+    set public = mire::pal::secret::public::key(secret)
     set raw = str::repeat("\0" 64) :str mut
     set total = mire::pal::pubkey::bytes(public raw 32)
     set key = mire::pal::encode::base64(raw 32)
@@ -355,7 +355,7 @@ pub fn a_signature_over_a_file_verifies_against_a_key: () :bool {
     set written = mire::pal::fs::write(path "the message" 11)
     set verified = false mut
     if written && total == 32 && signed == 64 {
-        set verified = mire::pal::pubkey::verify_b64(key path signed_text)
+        set verified = mire::pal::pubkey::verify::b64(key path signed_text)
     }
     mire::pal::fs::remove(path)
     mire::pal::pubkey::close(public)
@@ -367,7 +367,7 @@ pub fn a_signature_over_a_file_verifies_against_a_key: () :bool {
 pub fn a_key_that_is_not_one_verifies_nothing: () :bool {
     set path = "/tmp/opencode/mire-pal-message.txt"
     set written = mire::pal::fs::write(path "the message" 11)
-    set verified = mire::pal::pubkey::verify_b64("not a key" path "not a signature")
+    set verified = mire::pal::pubkey::verify::b64("not a key" path "not a signature")
     mire::pal::fs::remove(path)
     return written && !verified
 }
@@ -379,7 +379,7 @@ pub fn a_public_key_can_be_read_from_a_pem_file: () :bool {
     // of it as base64.
     set secret = mire::pal::secret::create(mire::pal::secret::ed25519())
     if secret == 0 { return false }
-    set public = mire::pal::secret::public_key(secret)
+    set public = mire::pal::secret::public::key(secret)
     set raw = str::repeat("\0" 64) :str mut
     set total = mire::pal::pubkey::bytes(public raw 32)
     set key = mire::pal::encode::base64(raw 32)
@@ -393,7 +393,7 @@ pub fn a_public_key_can_be_read_from_a_pem_file: () :bool {
     set written = mire::pal::fs::write(path pem str::len(pem))
     set found = "" mut
     if written && total == 32 {
-        set found = mire::pal::pubkey::from_pem(path)
+        set found = mire::pal::pubkey::from::pem(path)
     }
     mire::pal::fs::remove(path)
     mire::pal::pubkey::close(public)

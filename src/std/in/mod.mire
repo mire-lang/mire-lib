@@ -22,34 +22,34 @@ load mire::aux::pal
 // loses its CR too, so input from any platform reads the same. Returns an empty
 // string at end of input, so an empty line and end of input are told apart with
 // available() or by attempting a second read.
-pub fn line: () :str { return mire::aux::pal::io_read_line() }
+pub fn line: () :str { return mire::aux::pal::io::read::line() }
 
 // Read one byte. Returns 0..255, or -1 at end of input. This is the only read
 // that reports EOF as a distinct value rather than as an empty string, so it is
 // the right choice for a binary protocol.
-pub fn byte: () :i64 { return mire::aux::pal::io_read_char() }
+pub fn byte: () :i64 { return mire::aux::pal::io::read::char() }
 
 // Read up to `count` bytes, or fewer if the input ends first. Use str::len on
 // the result to learn how many arrived. Embedded NULs are preserved.
-pub fn bytes: (count :i64) :str { return mire::aux::pal::io_read_bytes(count) }
+pub fn bytes: (count :i64) :str { return mire::aux::pal::io::read::bytes(count) }
 
 // Read stdin to end of input and return it as a managed string. Binary safe.
 // Returns an empty string when stdin is already at end of input.
-pub fn all: () :str { return mire::aux::pal::io_read_all() }
+pub fn all: () :str { return mire::aux::pal::io::read::all() }
 
 // ── readiness ──────────────────────────────────────────────────────────────
 
 // Bytes waiting on stdin without blocking, or 0 when nothing is ready. A prompt
 // that should not block uses this to decide between asking and moving on, and it
 // never consumes input, so a later read still sees everything.
-pub fn available: () :i64 { return mire::aux::pal::io_available() }
+pub fn available: () :i64 { return mire::aux::pal::io::available() }
 
 // Wait for input to arrive, up to `timeout_ms` milliseconds. Returns 1 when
 // input is ready and 0 when the wait ran out. A program that has work of its
 // own between messages — a language server, for instance — waits here instead
 // of spinning over `available()`.
-pub fn wait: (timeout_ms :i64) :i64 { return mire::aux::pal::io_wait(timeout_ms) }
+pub fn wait: (timeout_ms :i64) :i64 { return mire::aux::pal::io::wait(timeout_ms) }
 
 // True when stdin is an interactive terminal. Piped input is not, which is how a
 // program tells "a human is typing" from "another process is feeding me".
-pub fn is_tty: () :bool { return mire::aux::pal::io_is_tty() == 1 }
+pub fn is::tty: () :bool { return mire::aux::pal::io::is::tty() == 1 }

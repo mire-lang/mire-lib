@@ -23,7 +23,7 @@ pub fn fill: (buf :&mut str, length :i64) :bool {
     if base == 0 { return false }
     set total = 0 :i64 mut
     while total < length {
-        set received = mire::pal::host::sys_getrandom(mire::pal::host::advance(base total) length - total 0)
+        set received = mire::pal::host::sys::getrandom(mire::pal::host::advance(base total) length - total 0)
         if received <= 0 {
             // A kernel without the call still has the device.
             if !fill_from_device(base length) { return false }
@@ -36,18 +36,18 @@ pub fn fill: (buf :&mut str, length :i64) :bool {
 
 // Fill the whole buffer from the random device.
 fn fill_from_device: (base :ptr, length :i64) :bool {
-    set descriptor = mire::pal::host::sys_open(source_path() 0 0)
+    set descriptor = mire::pal::host::sys::open(source_path() 0 0)
     if descriptor < 0 { return false }
     set total = 0 :i64 mut
     while total < length {
-        set received = mire::pal::host::sys_read(descriptor mire::pal::host::advance(base total) length - total)
+        set received = mire::pal::host::sys::read(descriptor mire::pal::host::advance(base total) length - total)
         if received <= 0 {
-            mire::pal::host::sys_close(descriptor)
+            mire::pal::host::sys::close(descriptor)
             return false
         }
         set total += received
     }
-    mire::pal::host::sys_close(descriptor)
+    mire::pal::host::sys::close(descriptor)
     return true
 }
 
@@ -58,7 +58,7 @@ fn fill_from_device: (base :ptr, length :i64) :bool {
 pub fn byte: () :i64 {
     set buffer = mire::pal::host::allocate(1)
     if buffer == 0 { return 0 - 1 }
-    set total = mire::pal::host::sys_getrandom(buffer 1 0)
+    set total = mire::pal::host::sys::getrandom(buffer 1 0)
     if total <= 0 {
         if !fill_from_device(buffer 1) {
             mire::pal::host::release(buffer)
@@ -67,7 +67,7 @@ pub fn byte: () :i64 {
         mire::pal::host::release(buffer)
         return 0
     }
-    set value = mire::pal::host::load_u8(buffer)
+    set value = mire::pal::host::load::u8(buffer)
     mire::pal::host::release(buffer)
     return value
 }

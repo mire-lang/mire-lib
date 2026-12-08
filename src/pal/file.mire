@@ -35,28 +35,28 @@ fn create_mode: () :i64 { return 420 }
 // Open `path` relative to `root`. Returns a handle, or 0 when it cannot be
 // opened.
 pub fn open: (root :i64, path :&str, flags :i32) :i64 {
-    set handle = mire::pal::host::typed_handle(root mire::pal::host::kind_root())
+    set handle = mire::pal::host::typed::handle(root mire::pal::host::kind::root())
     if handle == 0 { return 0 }
-    if mire::pal::host::child_path_denied(path) { return 0 }
-    set linux_flags = mire::pal::host::o_cloexec() mut
-    if mire::pal::host::has_flag(flags 1) { set linux_flags = linux_flags | mire::pal::host::o_rdonly() }
-    if mire::pal::host::has_flag(flags 2) { set linux_flags = linux_flags | mire::pal::host::o_wronly() }
-    if mire::pal::host::has_flag(flags 4) { set linux_flags = linux_flags | mire::pal::host::o_creat() }
-    if mire::pal::host::has_flag(flags 8) { set linux_flags = linux_flags | mire::pal::host::o_trunc() }
-    if mire::pal::host::has_flag(flags 16) { set linux_flags = linux_flags | mire::pal::host::o_append() }
+    if mire::pal::host::child::path::denied(path) { return 0 }
+    set linux_flags = mire::pal::host::o::cloexec() mut
+    if mire::pal::host::has::flag(flags 1) { set linux_flags = linux_flags | mire::pal::host::o::rdonly() }
+    if mire::pal::host::has::flag(flags 2) { set linux_flags = linux_flags | mire::pal::host::o::wronly() }
+    if mire::pal::host::has::flag(flags 4) { set linux_flags = linux_flags | mire::pal::host::o::creat() }
+    if mire::pal::host::has::flag(flags 8) { set linux_flags = linux_flags | mire::pal::host::o::trunc() }
+    if mire::pal::host::has::flag(flags 16) { set linux_flags = linux_flags | mire::pal::host::o::append() }
     set mode = 0 :i64 mut
-    if mire::pal::host::has_flag(flags 4) { set mode = create_mode() }
-    set descriptor = mire::pal::host::open_beneath(mire::pal::host::payload_u64(handle 0) path linux_flags mode)
+    if mire::pal::host::has::flag(flags 4) { set mode = create_mode() }
+    set descriptor = mire::pal::host::open::beneath(mire::pal::host::payload::u64(handle 0) path linux_flags mode)
     if descriptor < 0 {
-        mire::pal::host::fail_errno("could not open the file")
+        mire::pal::host::fail::errno("could not open the file")
         return 0
     }
-    set block = mire::pal::host::handle_block(mire::pal::host::kind_file() 1)
+    set block = mire::pal::host::handle::block(mire::pal::host::kind::file() 1)
     if block == 0 {
-        mire::pal::host::sys_close(descriptor)
+        mire::pal::host::sys::close(descriptor)
         return 0
     }
-    mire::pal::host::set_payload_u64(block 0 descriptor)
+    mire::pal::host::set::payload::u64(block 0 descriptor)
     return block
 }
 
@@ -66,13 +66,13 @@ pub fn open: (root :i64, path :&str, flags :i32) :i64 {
 // A capacity of zero reads nothing and is not a failure, which is what
 // POSIX says of it. A negative capacity is a mistake and is refused.
 pub fn read: (file :i64, buffer :&mut str, capacity :i64) :i64 {
-    set handle = mire::pal::host::typed_handle(file mire::pal::host::kind_file())
+    set handle = mire::pal::host::typed::handle(file mire::pal::host::kind::file())
     if handle == 0 { return 0 - 1 }
     if capacity < 0 { return 0 - 1 }
     if capacity == 0 { return 0 }
     set base = (buffer :ptr)
     if base == 0 { return 0 - 1 }
-    return mire::pal::host::sys_read(mire::pal::host::payload_u64(handle 0) base capacity)
+    return mire::pal::host::sys::read(mire::pal::host::payload::u64(handle 0) base capacity)
 }
 
 // Write `length` bytes. Returns the number of bytes written, or -1 on error.
@@ -80,13 +80,13 @@ pub fn read: (file :i64, buffer :&mut str, capacity :i64) :i64 {
 // A length of zero writes nothing and is not a failure. A negative length
 // is a mistake and is refused.
 pub fn write: (file :i64, data :&str, length :i64) :i64 {
-    set handle = mire::pal::host::typed_handle(file mire::pal::host::kind_file())
+    set handle = mire::pal::host::typed::handle(file mire::pal::host::kind::file())
     if handle == 0 { return 0 - 1 }
     if length < 0 { return 0 - 1 }
     if length == 0 { return 0 }
     set base = (data :ptr)
     if base == 0 { return 0 - 1 }
-    return mire::pal::host::sys_write(mire::pal::host::payload_u64(handle 0) base length)
+    return mire::pal::host::sys::write(mire::pal::host::payload::u64(handle 0) base length)
 }
 
 // Move the file position. Returns the new position, or -1 on error.
@@ -95,11 +95,11 @@ pub fn write: (file :i64, data :&str, length :i64) :i64 {
 // move to, and a guess would put the position somewhere the caller did
 // not ask for.
 pub fn seek: (file :i64, offset :i64, origin :i32) :i64 {
-    set handle = mire::pal::host::typed_handle(file mire::pal::host::kind_file())
+    set handle = mire::pal::host::typed::handle(file mire::pal::host::kind::file())
     if handle == 0 { return 0 - 1 }
-    set whence = mire::pal::host::seek_whence(origin)
+    set whence = mire::pal::host::seek::whence(origin)
     if whence < 0 { return 0 - 1 }
-    return mire::pal::host::sys_lseek(mire::pal::host::payload_u64(handle 0) offset whence)
+    return mire::pal::host::sys::lseek(mire::pal::host::payload::u64(handle 0) offset whence)
 }
 
 // Size of the file in bytes.
@@ -107,22 +107,22 @@ pub fn seek: (file :i64, offset :i64, origin :i32) :i64 {
 // The size is the distance to the end of the file, so the position is put
 // back where it was: asking for the size does not move the file.
 pub fn size: (file :i64) :i64 {
-    set handle = mire::pal::host::typed_handle(file mire::pal::host::kind_file())
+    set handle = mire::pal::host::typed::handle(file mire::pal::host::kind::file())
     if handle == 0 { return 0 - 1 }
-    set descriptor = mire::pal::host::payload_u64(handle 0)
-    set position = mire::pal::host::sys_lseek(descriptor 0 mire::pal::host::seek_current())
+    set descriptor = mire::pal::host::payload::u64(handle 0)
+    set position = mire::pal::host::sys::lseek(descriptor 0 mire::pal::host::seek::current())
     if position < 0 { return 0 - 1 }
-    set size = mire::pal::host::sys_lseek(descriptor 0 mire::pal::host::seek_end())
+    set size = mire::pal::host::sys::lseek(descriptor 0 mire::pal::host::seek::end())
     if size < 0 { return 0 - 1 }
-    mire::pal::host::sys_lseek(descriptor position mire::pal::host::seek_begin())
+    mire::pal::host::sys::lseek(descriptor position mire::pal::host::seek::begin())
     return size
 }
 
 // Close a file handle.
 pub fn close: (file :i64) {
-    set handle = mire::pal::host::typed_handle(file mire::pal::host::kind_file())
+    set handle = mire::pal::host::typed::handle(file mire::pal::host::kind::file())
     if handle == 0 { return }
-    set descriptor = mire::pal::host::payload_u64(handle 0)
-    if descriptor >= 0 { mire::pal::host::sys_close(descriptor) }
-    mire::pal::host::release_handle(handle)
+    set descriptor = mire::pal::host::payload::u64(handle 0)
+    if descriptor >= 0 { mire::pal::host::sys::close(descriptor) }
+    mire::pal::host::release::handle(handle)
 }

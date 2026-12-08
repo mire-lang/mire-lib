@@ -28,7 +28,7 @@ fn mapping_flags: () :i64 { return 16418 }
 pub fn alloc: (size :i64) :ptr {
     set block = mire::pal::host::allocate(size)
     if block == 0 {
-        mire::pal::host::set_error(mire::pal::host::err_no_mem() "out of memory")
+        mire::pal::host::set::error(mire::pal::host::err::no::mem() "out of memory")
     }
     return block
 }
@@ -37,7 +37,7 @@ pub fn alloc: (size :i64) :ptr {
 pub fn realloc: (p :ptr, new_size :i64) :ptr {
     set grown = mire::pal::host::grow(p new_size)
     if grown == 0 {
-        mire::pal::host::set_error(mire::pal::host::err_no_mem() "out of memory")
+        mire::pal::host::set::error(mire::pal::host::err::no::mem() "out of memory")
     }
     return grown
 }
@@ -52,14 +52,14 @@ pub fn free: (p :ptr) { mire::pal::host::release(p) }
 // used.
 pub fn reserve: (size :i64) :ptr {
     if size <= 0 {
-        mire::pal::host::set_error(mire::pal::host::err_invalid() "invalid virtual memory reservation size")
-        return mire::pal::host::null_ptr()
+        mire::pal::host::set::error(mire::pal::host::err::invalid() "invalid virtual memory reservation size")
+        return mire::pal::host::null::ptr()
     }
-    set region = mire::pal::host::sys_mmap(mire::pal::host::null_ptr() size protection() mapping_flags() 0 - 1 0)
+    set region = mire::pal::host::sys::mmap(mire::pal::host::null::ptr() size protection() mapping_flags() 0 - 1 0)
     set address = (region :i64)
     if address == 0 - 1 {
-        mire::pal::host::set_error(mire::pal::host::err_io() "virtual memory reservation failed")
-        return mire::pal::host::null_ptr()
+        mire::pal::host::set::error(mire::pal::host::err::io() "virtual memory reservation failed")
+        return mire::pal::host::null::ptr()
     }
     return region
 }
@@ -67,11 +67,11 @@ pub fn reserve: (size :i64) :ptr {
 // Release a reserved region.
 pub fn release: (region :ptr, size :i64) :bool {
     if region == 0 || size <= 0 {
-        mire::pal::host::set_error(mire::pal::host::err_invalid() "invalid virtual memory region")
+        mire::pal::host::set::error(mire::pal::host::err::invalid() "invalid virtual memory region")
         return false
     }
-    if mire::pal::host::sys_munmap(region size) != 0 {
-        mire::pal::host::fail_errno("virtual memory release failed")
+    if mire::pal::host::sys::munmap(region size) != 0 {
+        mire::pal::host::fail::errno("virtual memory release failed")
         return false
     }
     return true
@@ -79,27 +79,27 @@ pub fn release: (region :ptr, size :i64) :bool {
 
 // Total memory of the machine.
 pub fn total: () :i64 {
-    set text = mire::pal::host::read_file("/proc/meminfo")
+    set text = mire::pal::host::read::file("/proc/meminfo")
     if text == "" { return 0 }
-    return mire::pal::host::field_value(text "MemTotal") * 1024
+    return mire::pal::host::field::value(text "MemTotal") * 1024
 }
 
 // Memory still available on the machine.
 pub fn available: () :i64 {
-    set text = mire::pal::host::read_file("/proc/meminfo")
+    set text = mire::pal::host::read::file("/proc/meminfo")
     if text == "" { return 0 }
-    return mire::pal::host::field_value(text "MemAvailable") * 1024
+    return mire::pal::host::field::value(text "MemAvailable") * 1024
 }
 
 // Memory used by the process.
 pub fn process: () :i64 {
-    set text = mire::pal::host::read_file("/proc/self/status")
+    set text = mire::pal::host::read::file("/proc/self/status")
     if text == "" { return 0 }
-    return mire::pal::host::field_value(text "VmRSS") * 1024
+    return mire::pal::host::field::value(text "VmRSS") * 1024
 }
 
 // Resident memory of the process, in bytes.
-pub fn process_bytes: () :i64 { return process() }
+pub fn process::bytes: () :i64 { return process() }
 
 // Human-readable form of a byte count, such as "1.5 MiB".
 //

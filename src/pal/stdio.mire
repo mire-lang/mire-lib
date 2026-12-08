@@ -20,7 +20,7 @@ pub fn write: (selector :i64, buffer :&str, length :i64) :i64 {
     if length <= 0 { return 0 }
     set base = (buffer :ptr)
     if base == 0 { return 0 - 1 }
-    set written = mire::pal::host::sys_write(stream_descriptor(selector) base length)
+    set written = mire::pal::host::sys::write(stream_descriptor(selector) base length)
     if written < 0 {
         mark_error(selector)
         return 0 - 1
@@ -35,7 +35,7 @@ pub fn error: (selector :i64) :i64 {
 }
 
 // Clear the error state of a stream.
-pub fn clear_error: (selector :i64) :i64 {
+pub fn clear::error: (selector :i64) :i64 {
     if selector == 2 {
         set error_err = 0
     } else {

@@ -34,26 +34,26 @@ load mire::aux::pal
 // ── out ────────────────────────────────────────────────────────────────────
 pub fn print: (s :&str) :i64 { return mire::std::out::print(s) }
 pub fn println: (s :&str) :i64 { return mire::std::out::println(s) }
-pub fn print_i64: (value :i64) :i64 { return mire::std::out::print_i64(value) }
-pub fn print_i64_no_newline: (value :i64) :i64 { return mire::std::out::print_i64_no_newline(value) }
-pub fn print_f64: (value :f64) :i64 { return mire::std::out::print_f64(value) }
-pub fn print_f64_no_newline: (value :f64) :i64 { return mire::std::out::print_f64_no_newline(value) }
+pub fn print::i64: (value :i64) :i64 { return mire::std::out::print::i64(value) }
+pub fn print::i64::no::newline: (value :i64) :i64 { return mire::std::out::print::i64::no::newline(value) }
+pub fn print::f64: (value :f64) :i64 { return mire::std::out::print::f64(value) }
+pub fn print::f64::no::newline: (value :f64) :i64 { return mire::std::out::print::f64::no::newline(value) }
 
 // ── err ────────────────────────────────────────────────────────────────────
 pub fn eprint: (s :&str) :i64 { return mire::std::err::print(s) }
 pub fn eprintln: (s :&str) :i64 { return mire::std::err::println(s) }
-pub fn eprint_i64: (value :i64) :i64 { return mire::std::err::print_i64(value) }
-pub fn eprint_i64_no_newline: (value :i64) :i64 { return mire::std::err::print_i64_no_newline(value) }
-pub fn eprint_f64: (value :f64) :i64 { return mire::std::err::print_f64(value) }
-pub fn eprint_f64_no_newline: (value :f64) :i64 { return mire::std::err::print_f64_no_newline(value) }
+pub fn eprint::i64: (value :i64) :i64 { return mire::std::err::print::i64(value) }
+pub fn eprint::i64::no::newline: (value :i64) :i64 { return mire::std::err::print::i64::no::newline(value) }
+pub fn eprint::f64: (value :f64) :i64 { return mire::std::err::print::f64(value) }
+pub fn eprint::f64::no::newline: (value :f64) :i64 { return mire::std::err::print::f64::no::newline(value) }
 
 // ── in ─────────────────────────────────────────────────────────────────────
-pub fn read_line: () :str { return mire::std::in::line() }
-pub fn read_bytes: (count :i64) :str { return mire::std::in::bytes(count) }
-pub fn read_all: () :str { return mire::std::in::all() }
-pub fn read_byte: () :i64 { return mire::std::in::byte() }
+pub fn read::line: () :str { return mire::std::in::line() }
+pub fn read::bytes: (count :i64) :str { return mire::std::in::bytes(count) }
+pub fn read::all: () :str { return mire::std::in::all() }
+pub fn read::byte: () :i64 { return mire::std::in::byte() }
 pub fn available: () :i64 { return mire::std::in::available() }
-pub fn is_tty: () :bool { return mire::std::in::is_tty() }
+pub fn is::tty: () :bool { return mire::std::in::is::tty() }
 
 // ── both ───────────────────────────────────────────────────────────────────
 
@@ -64,5 +64,5 @@ cons SEL_ERR = 2 :i64
 // Exits run this for you; it is here for a program that forks or execs and
 // needs its own output on disk before the child starts.
 pub fn flush: () :i64 {
-    return mire::aux::pal::io_flush(SEL_OUT) + mire::aux::pal::io_flush(SEL_ERR)
+    return mire::aux::pal::io::flush(SEL_OUT) + mire::aux::pal::io::flush(SEL_ERR)
 }

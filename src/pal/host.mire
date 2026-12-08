@@ -156,63 +156,63 @@ extern fn setsockopt: (fd :i64, level :i64, name :i64, value :ptr, length :i64) 
 // the name of the C symbol stays visible in the declaration above and in
 // the code that follows it.
 
-pub fn sys_open: (path :&str, flags :i64, mode :i64) :i32 { return open(path flags mode) }
-pub fn sys_openat: (dirfd :i64, path :&str, flags :i64, mode :i64) :i32 { return openat(dirfd path flags mode) }
-pub fn sys_close: (fd :i64) :i32 { return close(fd) }
-pub fn sys_read: (fd :i64, buffer :ptr, count :i64) :i64 { return read(fd buffer count) }
-pub fn sys_write: (fd :i64, buffer :ptr, count :i64) :i64 { return write(fd buffer count) }
-pub fn sys_lseek: (fd :i64, offset :i64, whence :i64) :i64 { return lseek(fd offset whence) }
-pub fn sys_poll: (descriptors :ptr, count :i64, timeout :i64) :i32 { return poll(descriptors count timeout) }
-pub fn sys_isatty: (fd :i64) :i32 { return isatty(fd) }
-pub fn sys_access: (path :&str, mode :i64) :i32 { return access(path mode) }
-pub fn sys_mkdir: (path :&str, mode :i64) :i32 { return mkdir(path mode) }
-pub fn sys_rmdir: (path :&str) :i32 { return rmdir(path) }
-pub fn sys_unlink: (path :&str) :i32 {
+pub fn sys::open: (path :&str, flags :i64, mode :i64) :i32 { return open(path flags mode) }
+pub fn sys::openat: (dirfd :i64, path :&str, flags :i64, mode :i64) :i32 { return openat(dirfd path flags mode) }
+pub fn sys::close: (fd :i64) :i32 { return close(fd) }
+pub fn sys::read: (fd :i64, buffer :ptr, count :i64) :i64 { return read(fd buffer count) }
+pub fn sys::write: (fd :i64, buffer :ptr, count :i64) :i64 { return write(fd buffer count) }
+pub fn sys::lseek: (fd :i64, offset :i64, whence :i64) :i64 { return lseek(fd offset whence) }
+pub fn sys::poll: (descriptors :ptr, count :i64, timeout :i64) :i32 { return poll(descriptors count timeout) }
+pub fn sys::isatty: (fd :i64) :i32 { return isatty(fd) }
+pub fn sys::access: (path :&str, mode :i64) :i32 { return access(path mode) }
+pub fn sys::mkdir: (path :&str, mode :i64) :i32 { return mkdir(path mode) }
+pub fn sys::rmdir: (path :&str) :i32 { return rmdir(path) }
+pub fn sys::unlink: (path :&str) :i32 {
     set base = (path :ptr)
     return unlink(base)
 }
-pub fn sys_unlink_at: (path :ptr) :i32 { return unlink(path) }
-pub fn sys_unlinkat: (dirfd :i64, path :&str, flags :i64) :i32 { return unlinkat(dirfd path flags) }
-pub fn sys_rename: (origin :&str, destination :&str) :i32 { return rename(origin destination) }
-pub fn sys_chmod: (path :&str, mode :i64) :i32 { return chmod(path mode) }
-pub fn sys_opendir: (path :&str) :ptr { return opendir(path) }
-pub fn sys_fdopendir: (fd :i64) :ptr { return fdopendir(fd) }
-pub fn sys_readdir: (directory :ptr) :ptr { return readdir(directory) }
-pub fn sys_closedir: (directory :ptr) :i32 { return closedir(directory) }
-pub fn sys_getrandom: (buffer :ptr, length :i64, flags :i64) :i64 { return getrandom(buffer length flags) }
-pub fn sys_errno_location: () :ptr { return __errno_location() }
-pub fn sys_exit_now: (status :i64) { _exit(status) }
-pub fn sys_mmap: (address :ptr, length :i64, protection :i64, flags :i64, fd :i64, offset :i64) :ptr { return mmap(address length protection flags fd offset) }
-pub fn sys_munmap: (address :ptr, length :i64) :i32 { return munmap(address length) }
-pub fn sys_clock_gettime: (clock :i64, timespec :ptr) :i32 { return clock_gettime(clock timespec) }
-pub fn sys_getpid: () :i32 { return getpid() }
-pub fn sys_geteuid: () :i32 { return geteuid() }
-pub fn sys_exit: (status :i64) { exit(status) }
-pub fn sys_fork: () :i32 { return fork() }
-pub fn sys_execvp: (file :&str, argv :ptr) :i32 { return execvp(file argv) }
-pub fn sys_waitpid: (pid :i64, status :ptr, options :i64) :i32 { return waitpid(pid status options) }
-pub fn sys_kill: (pid :i64, signal :i64) :i32 { return kill(pid signal) }
-pub fn sys_pipe: (descriptors :ptr) :i32 { return pipe(descriptors) }
-pub fn sys_dup2: (old_fd :i64, new_fd :i64) :i32 { return dup2(old_fd new_fd) }
-pub fn sys_dup: (fd :i64) :i32 { return dup(fd) }
-pub fn sys_chdir: (path :&str) :i32 { return chdir(path) }
-pub fn sys_nanosleep: (request :ptr, remaining :ptr) :i32 { return nanosleep(request remaining) }
-pub fn sys_getenv: (name :&str) :ptr { return getenv(name) }
-pub fn sys_getcwd: (buffer :ptr, size :i64) :ptr { return getcwd(buffer size) }
-pub fn sys_pthread_join: (thread :i64, result :ptr) :i32 { return pthread_join(thread result) }
-pub fn sys_getaddrinfo: (node :&str, service :&str, hints :ptr, result :ptr) :i32 { return getaddrinfo(node service hints result) }
-pub fn sys_freeaddrinfo: (result :ptr) { freeaddrinfo(result) }
-pub fn sys_socket: (domain :i64, kind :i64, protocol :i64) :i32 { return socket(domain kind protocol) }
-pub fn sys_connect: (fd :i64, address :ptr, length :i64) :i32 { return connect(fd address length) }
-pub fn sys_bind: (fd :i64, address :ptr, length :i64) :i32 { return bind(fd address length) }
-pub fn sys_listen: (fd :i64, backlog :i64) :i32 { return listen(fd backlog) }
-pub fn sys_accept: (fd :i64, address :ptr, length :ptr) :i32 { return accept(fd address length) }
-pub fn sys_accept4: (fd :i64, address :ptr, length :ptr, flags :i64) :i32 { return accept4(fd address length flags) }
-pub fn sys_send: (fd :i64, buffer :ptr, length :i64, flags :i64) :i64 { return send(fd buffer length flags) }
-pub fn sys_recv: (fd :i64, buffer :ptr, length :i64, flags :i64) :i64 { return recv(fd buffer length flags) }
-pub fn sys_sendto: (fd :i64, buffer :ptr, length :i64, flags :i64, address :ptr, address_length :i64) :i64 { return sendto(fd buffer length flags address address_length) }
-pub fn sys_recvfrom: (fd :i64, buffer :ptr, length :i64, flags :i64, address :ptr, address_length :ptr) :i64 { return recvfrom(fd buffer length flags address address_length) }
-pub fn sys_setsockopt: (fd :i64, level :i64, name :i64, value :ptr, length :i64) :i32 { return setsockopt(fd level name value length) }
+pub fn sys::unlink::at: (path :ptr) :i32 { return unlink(path) }
+pub fn sys::unlinkat: (dirfd :i64, path :&str, flags :i64) :i32 { return unlinkat(dirfd path flags) }
+pub fn sys::rename: (origin :&str, destination :&str) :i32 { return rename(origin destination) }
+pub fn sys::chmod: (path :&str, mode :i64) :i32 { return chmod(path mode) }
+pub fn sys::opendir: (path :&str) :ptr { return opendir(path) }
+pub fn sys::fdopendir: (fd :i64) :ptr { return fdopendir(fd) }
+pub fn sys::readdir: (directory :ptr) :ptr { return readdir(directory) }
+pub fn sys::closedir: (directory :ptr) :i32 { return closedir(directory) }
+pub fn sys::getrandom: (buffer :ptr, length :i64, flags :i64) :i64 { return getrandom(buffer length flags) }
+pub fn sys::errno::location: () :ptr { return __errno_location() }
+pub fn sys::exit::now: (status :i64) { _exit(status) }
+pub fn sys::mmap: (address :ptr, length :i64, protection :i64, flags :i64, fd :i64, offset :i64) :ptr { return mmap(address length protection flags fd offset) }
+pub fn sys::munmap: (address :ptr, length :i64) :i32 { return munmap(address length) }
+pub fn sys::clock::gettime: (clock :i64, timespec :ptr) :i32 { return clock_gettime(clock timespec) }
+pub fn sys::getpid: () :i32 { return getpid() }
+pub fn sys::geteuid: () :i32 { return geteuid() }
+pub fn sys::exit: (status :i64) { exit(status) }
+pub fn sys::fork: () :i32 { return fork() }
+pub fn sys::execvp: (file :&str, argv :ptr) :i32 { return execvp(file argv) }
+pub fn sys::waitpid: (pid :i64, status :ptr, options :i64) :i32 { return waitpid(pid status options) }
+pub fn sys::kill: (pid :i64, signal :i64) :i32 { return kill(pid signal) }
+pub fn sys::pipe: (descriptors :ptr) :i32 { return pipe(descriptors) }
+pub fn sys::dup2: (old_fd :i64, new_fd :i64) :i32 { return dup2(old_fd new_fd) }
+pub fn sys::dup: (fd :i64) :i32 { return dup(fd) }
+pub fn sys::chdir: (path :&str) :i32 { return chdir(path) }
+pub fn sys::nanosleep: (request :ptr, remaining :ptr) :i32 { return nanosleep(request remaining) }
+pub fn sys::getenv: (name :&str) :ptr { return getenv(name) }
+pub fn sys::getcwd: (buffer :ptr, size :i64) :ptr { return getcwd(buffer size) }
+pub fn sys::pthread::join: (thread :i64, result :ptr) :i32 { return pthread_join(thread result) }
+pub fn sys::getaddrinfo: (node :&str, service :&str, hints :ptr, result :ptr) :i32 { return getaddrinfo(node service hints result) }
+pub fn sys::freeaddrinfo: (result :ptr) { freeaddrinfo(result) }
+pub fn sys::socket: (domain :i64, kind :i64, protocol :i64) :i32 { return socket(domain kind protocol) }
+pub fn sys::connect: (fd :i64, address :ptr, length :i64) :i32 { return connect(fd address length) }
+pub fn sys::bind: (fd :i64, address :ptr, length :i64) :i32 { return bind(fd address length) }
+pub fn sys::listen: (fd :i64, backlog :i64) :i32 { return listen(fd backlog) }
+pub fn sys::accept: (fd :i64, address :ptr, length :ptr) :i32 { return accept(fd address length) }
+pub fn sys::accept4: (fd :i64, address :ptr, length :ptr, flags :i64) :i32 { return accept4(fd address length flags) }
+pub fn sys::send: (fd :i64, buffer :ptr, length :i64, flags :i64) :i64 { return send(fd buffer length flags) }
+pub fn sys::recv: (fd :i64, buffer :ptr, length :i64, flags :i64) :i64 { return recv(fd buffer length flags) }
+pub fn sys::sendto: (fd :i64, buffer :ptr, length :i64, flags :i64, address :ptr, address_length :i64) :i64 { return sendto(fd buffer length flags address address_length) }
+pub fn sys::recvfrom: (fd :i64, buffer :ptr, length :i64, flags :i64, address :ptr, address_length :ptr) :i64 { return recvfrom(fd buffer length flags address address_length) }
+pub fn sys::setsockopt: (fd :i64, level :i64, name :i64, value :ptr, length :i64) :i32 { return setsockopt(fd level name value length) }
 
 // The managed allocator of the runtime. A platform call that hands back
 // text builds it with these two.
@@ -237,7 +237,7 @@ extern fn rt_startup_cwd: () :ptr lib "c"
 
 // The working directory the program was started in, or an empty string when
 // it could not be captured.
-pub fn startup_cwd: () :str {
+pub fn startup::cwd: () :str {
     set value = rt_startup_cwd()
     if value == 0 { return "" }
     return rt_managed_from_cstr(value)
@@ -248,23 +248,23 @@ pub fn startup_cwd: () :str {
 // The numbers are the ones the kernel uses on Linux, and Linux uses the
 // same numbering on every architecture.
 
-pub fn o_rdonly: () :i64 { return 0 }
-pub fn o_wronly: () :i64 { return 1 }
-pub fn o_rdwr: () :i64 { return 2 }
-pub fn o_creat: () :i64 { return 64 }
-pub fn o_excl: () :i64 { return 128 }
-pub fn o_noctty: () :i64 { return 256 }
-pub fn o_trunc: () :i64 { return 512 }
-pub fn o_append: () :i64 { return 1024 }
-pub fn o_nonblock: () :i64 { return 2048 }
-pub fn o_directory: () :i64 { return 65536 }
-pub fn o_nofollow: () :i64 { return 131072 }
-pub fn o_cloexec: () :i64 { return 524288 }
+pub fn o::rdonly: () :i64 { return 0 }
+pub fn o::wronly: () :i64 { return 1 }
+pub fn o::rdwr: () :i64 { return 2 }
+pub fn o::creat: () :i64 { return 64 }
+pub fn o::excl: () :i64 { return 128 }
+pub fn o::noctty: () :i64 { return 256 }
+pub fn o::trunc: () :i64 { return 512 }
+pub fn o::append: () :i64 { return 1024 }
+pub fn o::nonblock: () :i64 { return 2048 }
+pub fn o::directory: () :i64 { return 65536 }
+pub fn o::nofollow: () :i64 { return 131072 }
+pub fn o::cloexec: () :i64 { return 524288 }
 
 // The whence values of `lseek`.
-pub fn seek_begin: () :i64 { return 0 }
-pub fn seek_current: () :i64 { return 1 }
-pub fn seek_end: () :i64 { return 2 }
+pub fn seek::begin: () :i64 { return 0 }
+pub fn seek::current: () :i64 { return 1 }
+pub fn seek::end: () :i64 { return 2 }
 
 // The whence that matches an origin from the public surface, or -1 when the
 // origin is not one of the three.
@@ -273,20 +273,20 @@ pub fn seek_end: () :i64 { return 2 }
 // comparison happens in the width the host works in. An origin that is
 // nothing is refused rather than folded into the first one: a seek to an
 // unknown place is a mistake, and POSIX would answer it with EINVAL.
-pub fn seek_whence: (origin :i64) :i64 {
-    if origin == 0 { return seek_begin() }
-    if origin == 1 { return seek_current() }
-    if origin == 2 { return seek_end() }
+pub fn seek::whence: (origin :i64) :i64 {
+    if origin == 0 { return seek::begin() }
+    if origin == 1 { return seek::current() }
+    if origin == 2 { return seek::end() }
     return -1
 }
 
 // True when a bit is set in a set of flags.
-pub fn has_flag: (flags :i64, bit :i64) :bool {
+pub fn has::flag: (flags :i64, bit :i64) :bool {
     return (flags & bit) != 0
 }
 
 // The flag `unlinkat` takes for a directory.
-pub fn at_removedir: () :i64 { return 512 }
+pub fn at::removedir: () :i64 { return 512 }
 
 // ── Error codes ────────────────────────────────────────────────────────────
 //
@@ -296,18 +296,18 @@ pub fn at_removedir: () :i64 { return 512 }
 // readable through a dotted path, and a module that is reached by a
 // reachable-import selection can lose its constants entirely.
 
-pub fn err_ok: () :i64 { return 0 }
-pub fn err_not_found: () :i64 { return 1 }
-pub fn err_permission: () :i64 { return 2 }
-pub fn err_io: () :i64 { return 3 }
-pub fn err_invalid: () :i64 { return 4 }
-pub fn err_no_mem: () :i64 { return 5 }
-pub fn err_busy: () :i64 { return 6 }
-pub fn err_unsupported: () :i64 { return 7 }
-pub fn err_already_exists: () :i64 { return 8 }
-pub fn err_invalid_handle: () :i64 { return 9 }
-pub fn err_ownership: () :i64 { return 10 }
-pub fn err_not_empty: () :i64 { return 11 }
+pub fn err::ok: () :i64 { return 0 }
+pub fn err::not::found: () :i64 { return 1 }
+pub fn err::permission: () :i64 { return 2 }
+pub fn err::io: () :i64 { return 3 }
+pub fn err::invalid: () :i64 { return 4 }
+pub fn err::no::mem: () :i64 { return 5 }
+pub fn err::busy: () :i64 { return 6 }
+pub fn err::unsupported: () :i64 { return 7 }
+pub fn err::already::exists: () :i64 { return 8 }
+pub fn err::invalid::handle: () :i64 { return 9 }
+pub fn err::ownership: () :i64 { return 10 }
+pub fn err::not::empty: () :i64 { return 11 }
 
 // ── The last error ─────────────────────────────────────────────────────────
 //
@@ -319,29 +319,29 @@ set last_code = 0 mut
 set last_message = "" mut
 
 // Record the error the call that just failed produced.
-pub fn set_error: (code :i64, message :&str) {
+pub fn set::error: (code :i64, message :&str) {
     set last_code = code
     set last_message = mire::str::copy(message)
 }
 
 // The code of the last error. 0 when the last call succeeded.
-pub fn error_code: () :i64 { return last_code }
+pub fn error::code: () :i64 { return last_code }
 
 // The message of the last error. Empty when there is none.
 //
 // The copy keeps the global alive: a string read out of a global is moved
 // out of it, and the caller would release the very string the global still
 // points at.
-pub fn error_message: () :str { return mire::str::copy(last_message) }
+pub fn error::message: () :str { return mire::str::copy(last_message) }
 
 // Forget the last error.
-pub fn clear_error: () {
+pub fn clear::error: () {
     set last_code = 0
     set last_message = ""
 }
 
 // Human-readable form of an error code.
-pub fn error_text: (code :i64) :str {
+pub fn error::text: (code :i64) :str {
     if code == 0 { return "ok" }
     if code == 1 { return "not found" }
     if code == 2 { return "permission denied" }
@@ -366,25 +366,25 @@ pub fn error_text: (code :i64) :str {
 pub fn errno: () :i64 {
     set location = __errno_location()
     if location == 0 { return 0 }
-    return load_u32(location)
+    return load::u32(location)
 }
 
 // The platform code that matches the current `errno`.
-pub fn errno_code: () :i64 {
+pub fn errno::code: () :i64 {
     set value = errno()
-    if value == 0 { return err_ok() }
-    if value == 2 || value == 20 { return err_not_found() }
-    if value == 13 || value == 1 || value == 40 || value == 18 { return err_permission() }
-    if value == 39 || value == 17 { return err_not_empty() }
-    if value == 21 || value == 22 || value == 36 { return err_invalid() }
-    if value == 16 { return err_busy() }
-    if value == 12 { return err_no_mem() }
-    return err_io()
+    if value == 0 { return err::ok() }
+    if value == 2 || value == 20 { return err::not::found() }
+    if value == 13 || value == 1 || value == 40 || value == 18 { return err::permission() }
+    if value == 39 || value == 17 { return err::not::empty() }
+    if value == 21 || value == 22 || value == 36 { return err::invalid() }
+    if value == 16 { return err::busy() }
+    if value == 12 { return err::no::mem() }
+    return err::io()
 }
 
 // Record the failure of a call, with the reason the C library gave.
-pub fn fail_errno: (message :&str) {
-    set_error(errno_code() message)
+pub fn fail::errno: (message :&str) {
+    set::error(errno::code() message)
 }
 
 // ── Raw memory ─────────────────────────────────────────────────────────────
@@ -409,36 +409,36 @@ pub fn zero: (p :ptr, size :i64) {
     memset(p 0 size)
 }
 
-pub fn copy_bytes: (dst :ptr, src :ptr, size :i64) {
+pub fn copy::bytes: (dst :ptr, src :ptr, size :i64) {
     if dst == 0 || src == 0 || size <= 0 { return }
     memcpy(dst src size)
 }
 
-pub fn load_u8: (p :ptr) :i64 { return rt_read_u8(p) }
+pub fn load::u8: (p :ptr) :i64 { return rt_read_u8(p) }
 
-pub fn load_u64: (p :ptr) :i64 { return rt_read_u64(p) }
+pub fn load::u64: (p :ptr) :i64 { return rt_read_u64(p) }
 
-pub fn store_u8: (p :ptr, value :i64) { rt_write_u8(p value) }
+pub fn store::u8: (p :ptr, value :i64) { rt_write_u8(p value) }
 
-pub fn store_u64: (p :ptr, value :i64) { rt_write_u64(p value) }
+pub fn store::u64: (p :ptr, value :i64) { rt_write_u64(p value) }
 
 // A 16-bit value, little-endian. The structures the C library fills in
 // have fields of that width, and the platform layer reads and writes them
 // one byte at a time because the extern ABI cannot carry a structure.
-pub fn store_u16: (p :ptr, value :i64) {
+pub fn store::u16: (p :ptr, value :i64) {
     set first = value & 0xFF
     set second = (value >> 8) & 0xFF
     rt_write_u8(p first)
     rt_write_u8(rt_ptr_add(p 1) second)
 }
 
-pub fn load_u16: (p :ptr) :i64 {
+pub fn load::u16: (p :ptr) :i64 {
     set value = rt_read_u8(p)
     return value | (rt_read_u8(rt_ptr_add(p 1)) << 8)
 }
 
 // A 32-bit value, little-endian.
-pub fn store_u32: (p :ptr, value :i64) {
+pub fn store::u32: (p :ptr, value :i64) {
     set first = value & 0xFF
     set second = (value >> 8) & 0xFF
     set third = (value >> 16) & 0xFF
@@ -449,7 +449,7 @@ pub fn store_u32: (p :ptr, value :i64) {
     rt_write_u8(rt_ptr_add(p 3) fourth)
 }
 
-pub fn load_u32: (p :ptr) :i64 {
+pub fn load::u32: (p :ptr) :i64 {
     set value = rt_read_u8(p) :i64 mut
     set value = value | (rt_read_u8(rt_ptr_add(p 1)) << 8)
     set value = value | (rt_read_u8(rt_ptr_add(p 2)) << 16)
@@ -469,7 +469,7 @@ pub fn cstr: (value :&str) :ptr { return (value :ptr) }
 //
 // A cast cannot sit in the middle of a call, so the calls that need a null
 // pointer take it from here.
-pub fn null_ptr: () :ptr { return (0 :ptr) }
+pub fn null::ptr: () :ptr { return (0 :ptr) }
 
 // A pointer from an address.
 //
@@ -479,13 +479,13 @@ pub fn pointer: (address :i64) :ptr { return (address :ptr) }
 
 // A managed copy of a NUL-terminated C string. An empty string when the
 // pointer is null.
-pub fn from_cstr: (value :ptr) :str {
+pub fn from::cstr: (value :ptr) :str {
     if value == 0 { return "" }
     return rt_managed_from_cstr(value)
 }
 
 // A managed copy of `length` bytes.
-pub fn from_slice: (source :ptr, length :i64) :str {
+pub fn from::slice: (source :ptr, length :i64) :str {
     return rt_managed_from_slice(source length)
 }
 
@@ -495,25 +495,25 @@ pub fn from_slice: (source :ptr, length :i64) :str {
 // it needs them, so a string that crosses into it has to outlive the call.
 // A managed string cannot be handed over that way — the runtime may move
 // it — so the bytes are copied into a block of their own.
-pub fn cstr_copy: (value :&str) :ptr {
+pub fn cstr::copy: (value :&str) :ptr {
     set length = mire::str::len(value)
     set block = allocate(length + 1)
     if block == 0 { return (0 :ptr) }
     set source = (value :ptr)
-    copy_bytes(block source length)
-    store_u8(advance(block length) 0)
+    copy::bytes(block source length)
+    store::u8(advance(block length) 0)
     return block
 }
 
 // One byte of a string, by index. The byte at an index past the end is 0.
-pub fn byte_at: (text :&str, index :i64) :i64 {
+pub fn byte::at: (text :&str, index :i64) :i64 {
     if index < 0 { return 0 }
     set base = (text :ptr)
     return rt_read_u8(rt_ptr_add(base index))
 }
 
 // The position of the last occurrence of `byte` in `text`, or -1.
-pub fn last_byte: (text :&str, byte :i64) :i64 {
+pub fn last::byte: (text :&str, byte :i64) :i64 {
     set base = (text :ptr)
     set index = mire::str::len(text) - 1 mut
     while index >= 0 {
@@ -527,7 +527,7 @@ pub fn last_byte: (text :&str, byte :i64) :i64 {
 //
 // The length of a managed string is kept in the string itself, so the scan
 // sees every byte of it and not only the ones before the terminator.
-pub fn first_nul: (text :&str) :i64 {
+pub fn first::nul: (text :&str) :i64 {
     set base = (text :ptr)
     set length = mire::str::len(text) mut
     set index = 0 :i64 mut
@@ -540,7 +540,7 @@ pub fn first_nul: (text :&str) :i64 {
 
 // The position of the first occurrence of `needle` in `text` at or after
 // `start`, or -1.
-pub fn find_from: (text :&str, needle :&str, start :i64) :i64 {
+pub fn find::from: (text :&str, needle :&str, start :i64) :i64 {
     set text_len = mire::str::len(text) mut
     set needle_len = mire::str::len(needle) mut
     if needle_len == 0 { return start }
@@ -550,7 +550,7 @@ pub fn find_from: (text :&str, needle :&str, start :i64) :i64 {
     while index + needle_len <= text_len {
         set matched = 0 :i64 mut
         while matched < needle_len {
-            if byte_at(text index + matched) != byte_at(needle matched) { break }
+            if byte::at(text index + matched) != byte::at(needle matched) { break }
             set matched += 1
         }
         if matched == needle_len { return index }
@@ -578,18 +578,18 @@ pub fn find_from: (text :&str, needle :&str, start :i64) :i64 {
 // passed where a file belongs. Its second word is the magic number, and a
 // block whose second word is not the magic number is not a handle at all.
 
-pub fn handle_magic: () :i64 { return 1128356177 }
+pub fn handle::magic: () :i64 { return 1128356177 }
 
 // The kinds of resource a handle can stand for.
-pub fn kind_root: () :i64 { return 1 }
-pub fn kind_file: () :i64 { return 2 }
-pub fn kind_dir: () :i64 { return 3 }
-pub fn kind_socket: () :i64 { return 4 }
-pub fn kind_listener: () :i64 { return 5 }
-pub fn kind_channel: () :i64 { return 6 }
-pub fn kind_proc: () :i64 { return 7 }
-pub fn kind_secret: () :i64 { return 8 }
-pub fn kind_pubkey: () :i64 { return 9 }
+pub fn kind::root: () :i64 { return 1 }
+pub fn kind::file: () :i64 { return 2 }
+pub fn kind::dir: () :i64 { return 3 }
+pub fn kind::socket: () :i64 { return 4 }
+pub fn kind::listener: () :i64 { return 5 }
+pub fn kind::channel: () :i64 { return 6 }
+pub fn kind::proc: () :i64 { return 7 }
+pub fn kind::secret: () :i64 { return 8 }
+pub fn kind::pubkey: () :i64 { return 9 }
 
 // A block of `words` 64-bit words, zeroed.
 pub fn block: (words :i64) :ptr {
@@ -650,7 +650,7 @@ fn slot_address: (index :i64) :ptr {
 fn slot_block: (index :i64) :ptr {
     if handle_table == 0 { return (0 :ptr) }
     set entry = slot_address(index)
-    return pointer(load_u64(entry))
+    return pointer(load::u64(entry))
 }
 
 // The slot a handle names, or -1 when it names none.
@@ -677,7 +677,7 @@ fn make_handle: (slot :i64, generation :i64) :i64 {
 // Returns the handle, or 0 when there is no slot left or no memory for the
 // block. The words are the payload of the block: the state of the resource
 // lives there.
-pub fn handle_block: (kind :i64, words :i64) :i64 {
+pub fn handle::block: (kind :i64, words :i64) :i64 {
     if ensure_table() == 0 { return 0 }
     set slot = 0 :i64 mut
     set found = false :bool mut
@@ -694,64 +694,64 @@ pub fn handle_block: (kind :i64, words :i64) :i64 {
     if p == 0 { return 0 }
     set base = p mut
     set base[0] = kind
-    set base[1] = handle_magic()
+    set base[1] = handle::magic()
 
     set generation = handle_generation mut
     set handle_generation = generation + 1
     set entry = slot_address(slot)
     set address = (p :i64)
-    store_u64(entry address)
-    store_u64(advance(entry 8) generation)
+    store::u64(entry address)
+    store::u64(advance(entry 8) generation)
     return make_handle(slot generation)
 }
 
 // True when `value` is the handle of a live resource.
-pub fn is_handle: (value :i64) :bool {
-    return typed_handle(value 0) != 0
+pub fn is::handle: (value :i64) :bool {
+    return typed::handle(value 0) != 0
 }
 
 // The address of the block of a handle, or null when the value is not one.
 //
 // The kind is not checked here: this is what a caller needs when it wants
 // the raw bytes of the block rather than its payload.
-pub fn handle_ptr: (value :i64) :ptr {
+pub fn handle::ptr: (value :i64) :ptr {
     set index = handle_slot(value)
     if index < 0 { return (0 :ptr) }
     set block = slot_block(index)
     if block == 0 { return (0 :ptr) }
-    if load_u64(advance(slot_address(index) 8)) != handle_generation_of(value) { return (0 :ptr) }
-    if load_u64(advance(block 8)) != handle_magic() { return (0 :ptr) }
+    if load::u64(advance(slot_address(index) 8)) != handle_generation_of(value) { return (0 :ptr) }
+    if load::u64(advance(block 8)) != handle::magic() { return (0 :ptr) }
     return block
 }
 
 // The handle of a resource of `kind`, or 0 when the value is not one.
 //
 // A kind of 0 asks for any kind of resource.
-pub fn typed_handle: (value :i64, kind :i64) :i64 {
+pub fn typed::handle: (value :i64, kind :i64) :i64 {
     set index = handle_slot(value)
     if index < 0 { return 0 }
     set block = slot_block(index)
     if block == 0 { return 0 }
-    if load_u64(advance(slot_address(index) 8)) != handle_generation_of(value) { return 0 }
-    if load_u64(advance(block 8)) != handle_magic() { return 0 }
+    if load::u64(advance(slot_address(index) 8)) != handle_generation_of(value) { return 0 }
+    if load::u64(advance(block 8)) != handle::magic() { return 0 }
     if kind != 0 {
-        if load_u64(block) != kind { return 0 }
+        if load::u64(block) != kind { return 0 }
     }
     return value
 }
 
 // The first word of the payload of a handle.
-pub fn payload_u64: (handle :i64, index :i64) :i64 {
-    set block = handle_ptr(handle)
+pub fn payload::u64: (value :i64, index :i64) :i64 {
+    set block = handle::ptr(value)
     if block == 0 { return 0 }
-    return load_u64(advance(block 16 + index * 8))
+    return load::u64(advance(block 16 + index * 8))
 }
 
 // Store a word in the payload of a handle.
-pub fn set_payload_u64: (handle :i64, index :i64, value :i64) {
-    set block = handle_ptr(handle)
+pub fn set::payload::u64: (target :i64, index :i64, value :i64) {
+    set block = handle::ptr(target)
     if block == 0 { return }
-    store_u64(advance(block 16 + index * 8) value)
+    store::u64(advance(block 16 + index * 8) value)
 }
 
 // Release a handle.
@@ -759,14 +759,14 @@ pub fn set_payload_u64: (handle :i64, index :i64, value :i64) {
 // The slot is emptied and the generation moves on, so the handle is dead
 // from here on: a second close finds a free slot and does nothing, and a
 // handle that was kept finds a generation that is not its own.
-pub fn release_handle: (handle :i64) {
+pub fn release::handle: (handle :i64) {
     set index = handle_slot(handle)
     if index < 0 { return }
     set block = slot_block(index)
     if block == 0 { return }
-    if load_u64(advance(slot_address(index) 8)) != handle_generation_of(handle) { return }
-    store_u64(slot_address(index) 0)
-    store_u64(advance(slot_address(index) 8) 0)
+    if load::u64(advance(slot_address(index) 8)) != handle_generation_of(handle) { return }
+    store::u64(slot_address(index) 0)
+    store::u64(advance(slot_address(index) 8) 0)
     release(block)
 }
 
@@ -783,13 +783,13 @@ pub fn release_handle: (handle :i64) {
 // would tell the kernel to ignore the directory descriptor and turn the
 // capability into a filesystem-wide handle. It is refused at the boundary,
 // where the caller can still be told why.
-pub fn child_path_denied: (path :&str) :bool {
+pub fn child::path::denied: (path :&str) :bool {
     if path == "" {
-        set_error(err_invalid() "missing child path")
+        set::error(err::invalid() "missing child path")
         return true
     }
-    if byte_at(path 0) == 47 {
-        set_error(err_permission() "absolute child path denied by capability root")
+    if byte::at(path 0) == 47 {
+        set::error(err::permission() "absolute child path denied by capability root")
         return true
     }
     return false
@@ -803,16 +803,16 @@ pub fn child_path_denied: (path :&str) :bool {
 // the syscall: every component but the last is opened as a directory with
 // O_NOFOLLOW, so a link in the middle of the path is a refusal rather
 // than a detour, and a `..` is a refusal as well.
-pub fn open_beneath: (root_fd :i64, path :&str, flags :i64, mode :i64) :i64 {
+pub fn open::beneath: (root_fd :i64, path :&str, flags :i64, mode :i64) :i64 {
     // An absolute path is not relative to the root, so it is opened as it
     // is: the capability API is about relative paths.
-    if byte_at(path 0) == 47 {
+    if byte::at(path 0) == 47 {
         return open(path flags mode)
     }
     set total = component_count(path)
     if total == 0 {
         // The path names the root itself.
-        set directory_flags = o_rdonly() | o_directory() | o_cloexec()
+        set directory_flags = o::rdonly() | o::directory() | o::cloexec()
         return openat(root_fd "." directory_flags 0)
     }
     set current = root_fd mut
@@ -832,11 +832,11 @@ pub fn open_beneath: (root_fd :i64, path :&str, flags :i64, mode :i64) :i64 {
         }
         set seen += 1
         if seen == total {
-            set descriptor = openat(current part flags | o_nofollow() mode)
+            set descriptor = openat(current part flags | o::nofollow() mode)
             if current != root_fd { close(current) }
             return descriptor
         }
-        set directory_flags = o_rdonly() | o_directory() | o_nofollow() | o_cloexec()
+        set directory_flags = o::rdonly() | o::directory() | o::nofollow() | o::cloexec()
         set next = openat(current part directory_flags 0)
         if next < 0 {
             if current != root_fd { close(current) }
@@ -868,7 +868,7 @@ fn component_count: (path :&str) :i64 {
 
 // Read a whole file into a managed string. Returns an empty string when the
 // file cannot be opened or read.
-pub fn read_file: (path :&str) :str {
+pub fn read::file: (path :&str) :str {
     set descriptor = open(path 0 0)
     if descriptor < 0 { return "" }
     set buffer = malloc(65536)
@@ -888,7 +888,7 @@ pub fn read_file: (path :&str) :str {
 }
 
 // The current working directory, or an empty string when there is none.
-pub fn current_dir: () :str {
+pub fn current::dir: () :str {
     set buffer = allocate(4096)
     if buffer == 0 { return "" }
     set value = getcwd(buffer 4096)
@@ -896,7 +896,7 @@ pub fn current_dir: () :str {
         release(buffer)
         return ""
     }
-    set copy = from_cstr(value)
+    set copy = from::cstr(value)
     release(buffer)
     return copy
 }
@@ -906,7 +906,7 @@ pub fn current_dir: () :str {
 // The system files the platform layer reads (`/proc/meminfo`,
 // `/proc/self/status`) are a list of `key: value` lines, and the value is a
 // number that ends at the end of the line.
-pub fn field_value: (text :&str, key :&str) :i64 {
+pub fn field::value: (text :&str, key :&str) :i64 {
     set found = mire::str::index(text key)
     if found < 0 { return 0 }
     set key_len = mire::str::len(key)
@@ -916,7 +916,7 @@ pub fn field_value: (text :&str, key :&str) :i64 {
     set index = 0 :i64 mut
     set total = mire::str::len(rest) mut
     while index < total {
-        set character = byte_at(rest index)
+        set character = byte::at(rest index)
         if character == 58 || character == 32 || character == 9 {
             set index += 1
             continue
@@ -938,12 +938,12 @@ pub fn field_value: (text :&str, key :&str) :i64 {
 //
 // Returns 1 when there is something to read, 0 when the wait timed out and
 // -1 when the wait failed.
-pub fn wait_readable: (fd :i64, timeout :i64) :i64 {
+pub fn wait::readable: (fd :i64, timeout :i64) :i64 {
     set descriptor_block = block(1)
     if descriptor_block == 0 { return 0 - 1 }
-    store_u32(descriptor_block fd)
+    store::u32(descriptor_block fd)
     // The event to wait for is the first half-word: POLLIN.
-    store_u8(advance(descriptor_block 4) 1)
+    store::u8(advance(descriptor_block 4) 1)
     set result = poll(descriptor_block 1 timeout)
     if result < 0 {
         release(descriptor_block)
@@ -954,7 +954,7 @@ pub fn wait_readable: (fd :i64, timeout :i64) :i64 {
         return 0
     }
     // The events that happened are the second half-word.
-    set happened = load_u8(advance(descriptor_block 6))
+    set happened = load::u8(advance(descriptor_block 6))
     release(descriptor_block)
     // POLLIN is 1 and POLLHUP is 16: either of them means there is
     // something to read.
@@ -969,12 +969,12 @@ pub fn wait_readable: (fd :i64, timeout :i64) :i64 {
 // something to read, POLLHUP (16) when the other end of the descriptor is
 // gone, and the rest of the bits for the other conditions. Returns 0 when
 // the wait timed out and -1 when the wait failed.
-pub fn wait_events: (fd :i64, timeout :i64) :i64 {
+pub fn wait::events: (fd :i64, timeout :i64) :i64 {
     set descriptor_block = block(1)
     if descriptor_block == 0 { return 0 - 1 }
-    store_u32(descriptor_block fd)
+    store::u32(descriptor_block fd)
     // The event to wait for is the first half-word: POLLIN.
-    store_u8(advance(descriptor_block 4) 1)
+    store::u8(advance(descriptor_block 4) 1)
     set result = poll(descriptor_block 1 timeout)
     if result < 0 {
         release(descriptor_block)
@@ -985,30 +985,30 @@ pub fn wait_events: (fd :i64, timeout :i64) :i64 {
         return 0
     }
     // The events that happened are the second half-word.
-    set happened = load_u8(advance(descriptor_block 6))
+    set happened = load::u8(advance(descriptor_block 6))
     release(descriptor_block)
     return happened
 }
 
 // The event that says the other end of a descriptor is gone.
-pub fn event_hangup: () :i64 { return 16 }
+pub fn event::hangup: () :i64 { return 16 }
 
 // Pause the program for a while.
 //
 // The C library wants a structure of two 64-bit words: the seconds and the
 // nanoseconds of the pause.
-pub fn sleep_ms: (milliseconds :i64) :i64 {
+pub fn sleep::ms: (milliseconds :i64) :i64 {
     if milliseconds <= 0 { return 0 }
     set request = block(2)
     if request == 0 { return 0 - 1 }
     set seconds = milliseconds / 1000
     set rest = milliseconds - (seconds * 1000)
     set nanoseconds = rest * 1000000
-    store_u64(request seconds)
-    store_u64(advance(request 8) nanoseconds)
+    store::u64(request seconds)
+    store::u64(advance(request 8) nanoseconds)
     // The C library may leave the rest of the pause in the second structure,
     // and there is no need of it.
-    set nothing = null_ptr()
+    set nothing = null::ptr()
     set result = nanosleep(request nothing)
     release(request)
     if result != 0 { return 0 - 1 }
@@ -1020,7 +1020,7 @@ pub fn sleep_ms: (milliseconds :i64) :i64 {
 //
 // The clock identifiers are the numbers the kernel itself uses: 0 is the
 // wall clock, 1 the monotonic one and 2 the CPU time of the process.
-pub fn clock_ns: (clock :i64) :i64 {
+pub fn clock::ns: (clock :i64) :i64 {
     set buffer = block(2)
     if buffer == 0 { return 0 - 1 }
     set ok = clock_gettime(clock buffer)
@@ -1028,8 +1028,8 @@ pub fn clock_ns: (clock :i64) :i64 {
         release(buffer)
         return 0 - 1
     }
-    set seconds = load_u64(buffer)
-    set nanoseconds = load_u64(advance(buffer 8))
+    set seconds = load::u64(buffer)
+    set nanoseconds = load::u64(advance(buffer 8))
     release(buffer)
     return seconds * 1000000000 + nanoseconds
 }
@@ -1039,14 +1039,14 @@ pub fn clock_ns: (clock :i64) :i64 {
 // The path helpers below are the lexical half of the sandbox policy: they
 // join a path with a root, collapse `.` and `..`, and answer whether the
 // result sits under the root. The filesystem half — whether a symlink leads
-// out of the root — is `real_path`.
+// out of the root — is `real::path`.
 
 // The canonical form of `path`, or an empty string when it does not exist.
 //
 // `realpath` is called with a null destination, so the C library allocates
 // the result and the platform layer releases it again.
-pub fn real_path: (path :&str) :str {
-    set resolved = realpath(path null_ptr())
+pub fn real::path: (path :&str) :str {
+    set resolved = realpath(path null::ptr())
     if resolved == 0 { return "" }
     set copy = rt_managed_from_cstr(resolved)
     free(resolved)
@@ -1070,7 +1070,7 @@ pub fn normalize: (path :&str) :str {
         if part == ".." {
             // Climbing above the filesystem root is a refusal.
             if out == "" { return "" }
-            set cut = last_byte(out 47)
+            set cut = last::byte(out 47)
             set out = mire::str::substr(out 0 cut)
             continue
         }
@@ -1102,16 +1102,16 @@ pub fn under: (root :&str, path :&str) :bool {
 }
 
 // The path of a file relative to a directory: the part after the last `/`.
-pub fn base_name: (path :&str) :str {
-    set cut = last_byte(path 47)
+pub fn base::name: (path :&str) :str {
+    set cut = last::byte(path 47)
     if cut < 0 { return path }
     set tail_len = mire::str::len(path) - cut - 1
     return mire::str::substr(path cut + 1 tail_len)
 }
 
 // The directory of a path: the part before the last `/`.
-pub fn dir_name: (path :&str) :str {
-    set cut = last_byte(path 47)
+pub fn dir::name: (path :&str) :str {
+    set cut = last::byte(path 47)
     if cut < 0 { return "." }
     if cut == 0 { return "/" }
     return mire::str::substr(path 0 cut)
@@ -1123,17 +1123,17 @@ pub fn dir_name: (path :&str) :str {
 // character of it: `.profile` has no extension, and `archive.tar.gz` has
 // the extension `gz`.
 pub fn extension: (path :&str) :str {
-    set dot = last_byte(path 46)
+    set dot = last::byte(path 46)
     if dot <= 0 { return "" }
     set tail_len = mire::str::len(path) - dot - 1
     return mire::str::substr(path dot + 1 tail_len)
 }
 
 // The path with its trailing separator removed.
-pub fn strip_trailing: (path :&str) :str {
+pub fn strip::trailing: (path :&str) :str {
     set length = mire::str::len(path) mut
     while length > 1 {
-        if byte_at(path length - 1) != 47 { break }
+        if byte::at(path length - 1) != 47 { break }
         set length -= 1
     }
     return mire::str::substr(path 0 length)
@@ -1149,7 +1149,7 @@ pub fn octal: (text :&str) :i64 {
     set index = 0 :i64 mut
     set total = mire::str::len(text) mut
     while index < total {
-        set character = byte_at(text index)
+        set character = byte::at(text index)
         if character < 48 || character > 55 { break }
         set value = value * 8 + (character - 48)
         set index += 1

@@ -12,9 +12,9 @@ load mire::pal::host
 fn diagnostic: () :i64 { return 2 }
 
 // Write a diagnostic message to standard error.
-pub fn print_err: (msg :&str) {
+pub fn print::err: (msg :&str) {
     set length = mire::str::len(msg)
     if length <= 0 { return }
     set base = (msg :ptr)
-    mire::pal::host::sys_write(diagnostic() base length)
+    mire::pal::host::sys::write(diagnostic() base length)
 }

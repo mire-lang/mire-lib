@@ -47,15 +47,15 @@ fn inet6_length: () :i64 { return 28 }
 // list is always sixteen bytes further on.
 fn address_offset: (list :ptr) :i64 {
     if list == 0 { return 24 }
-    if known_family(mire::pal::host::pointer(mire::pal::host::load_u64(mire::pal::host::advance(list 24)))) { return 24 }
-    if known_family(mire::pal::host::pointer(mire::pal::host::load_u64(mire::pal::host::advance(list 32)))) { return 32 }
+    if known_family(mire::pal::host::pointer(mire::pal::host::load::u64(mire::pal::host::advance(list 24)))) { return 24 }
+    if known_family(mire::pal::host::pointer(mire::pal::host::load::u64(mire::pal::host::advance(list 32)))) { return 32 }
     return 24
 }
 
 // True when `address` points at an address of a family this platform knows.
 fn known_family: (address :ptr) :bool {
     if address == 0 { return false }
-    set family = mire::pal::host::load_u16(address)
+    set family = mire::pal::host::load::u16(address)
     return family == family_inet() || family == family_inet6()
 }
 
@@ -71,93 +71,93 @@ fn socket_type: (flags :i32) :i64 {
 pub fn connect: (host :&str, port :u16, flags :i32) :i64 {
     set kind = socket_type(flags)
     if kind == 0 {
-        mire::pal::host::set_error(mire::pal::host::err_invalid() "unknown kind of socket")
+        mire::pal::host::set::error(mire::pal::host::err::invalid() "unknown kind of socket")
         return 0
     }
     set number = (port :i64)
     set service = mire::str::from.i64(number)
     set result = mire::pal::host::block(1)
     if result == 0 { return 0 }
-    set status = mire::pal::host::sys_getaddrinfo(host service mire::pal::host::null_ptr() result)
+    set status = mire::pal::host::sys::getaddrinfo(host service mire::pal::host::null::ptr() result)
     if status != 0 {
         mire::pal::host::release(result)
-        mire::pal::host::set_error(mire::pal::host::err_not_found() "the address could not be resolved")
+        mire::pal::host::set::error(mire::pal::host::err::not::found() "the address could not be resolved")
         return 0
     }
 
     // The list the resolver returns has one entry per address the host has,
     // and the first one that connects is the one that is used.
-    set list = mire::pal::host::pointer(mire::pal::host::load_u64(result))
+    set list = mire::pal::host::pointer(mire::pal::host::load::u64(result))
     set offset = address_offset(list)
     set entry = list mut
     set descriptor = 0 - 1 :i64 mut
-    set failure = mire::pal::host::err_not_found() :i64 mut
+    set failure = mire::pal::host::err::not::found() :i64 mut
     while entry != 0 {
-        set address = mire::pal::host::pointer(mire::pal::host::load_u64(mire::pal::host::advance(entry offset)))
+        set address = mire::pal::host::pointer(mire::pal::host::load::u64(mire::pal::host::advance(entry offset)))
         if address != 0 {
-            set family = mire::pal::host::load_u16(address)
+            set family = mire::pal::host::load::u16(address)
             set length = 0 :i64 mut
             if family == family_inet() { set length = inet_length() }
             if family == family_inet6() { set length = inet6_length() }
             if length > 0 {
-                set opened = mire::pal::host::sys_socket(family kind | sock_cloexec() 0)
+                set opened = mire::pal::host::sys::socket(family kind | sock_cloexec() 0)
                 if opened >= 0 {
-                    if mire::pal::host::sys_connect(opened address length) == 0 {
+                    if mire::pal::host::sys::connect(opened address length) == 0 {
                         set descriptor = opened
                         break
                     }
                     // The reason the address was refused is kept: closing the
                     // descriptor would replace it with another one.
-                    set failure = mire::pal::host::errno_code()
-                    mire::pal::host::sys_close(opened)
+                    set failure = mire::pal::host::errno::code()
+                    mire::pal::host::sys::close(opened)
                 }
             }
         }
         // The next entry follows the address and the name of the host.
-        set entry = mire::pal::host::pointer(mire::pal::host::load_u64(mire::pal::host::advance(entry offset + 16)))
+        set entry = mire::pal::host::pointer(mire::pal::host::load::u64(mire::pal::host::advance(entry offset + 16)))
     }
-    mire::pal::host::sys_freeaddrinfo(list)
+    mire::pal::host::sys::freeaddrinfo(list)
     mire::pal::host::release(result)
 
     if descriptor < 0 {
-        mire::pal::host::set_error(failure "could not connect")
+        mire::pal::host::set::error(failure "could not connect")
         return 0
     }
-    set block = mire::pal::host::handle_block(mire::pal::host::kind_socket() 1)
+    set block = mire::pal::host::handle::block(mire::pal::host::kind::socket() 1)
     if block == 0 {
-        mire::pal::host::sys_close(descriptor)
+        mire::pal::host::sys::close(descriptor)
         return 0
     }
-    mire::pal::host::set_payload_u64(block 0 descriptor)
+    mire::pal::host::set::payload::u64(block 0 descriptor)
     return block
 }
 
 // Send bytes. Returns the number of bytes sent, or -1 on error.
 pub fn send: (sock :i64, data :&str, len :i64) :i64 {
-    set handle = mire::pal::host::typed_handle(sock mire::pal::host::kind_socket())
+    set handle = mire::pal::host::typed::handle(sock mire::pal::host::kind::socket())
     if handle == 0 { return 0 - 1 }
     if len <= 0 { return 0 - 1 }
     set base = (data :ptr)
     if base == 0 { return 0 - 1 }
-    return mire::pal::host::sys_send(mire::pal::host::payload_u64(handle 0) base len 0)
+    return mire::pal::host::sys::send(mire::pal::host::payload::u64(handle 0) base len 0)
 }
 
 // Receive bytes into `buf`. Returns the number of bytes read, 0 at end of
 // stream.
 pub fn recv: (sock :i64, buf :&mut str, max_len :i64) :i64 {
-    set handle = mire::pal::host::typed_handle(sock mire::pal::host::kind_socket())
+    set handle = mire::pal::host::typed::handle(sock mire::pal::host::kind::socket())
     if handle == 0 { return 0 - 1 }
     if max_len <= 0 { return 0 - 1 }
     set base = (buf :ptr)
     if base == 0 { return 0 - 1 }
-    return mire::pal::host::sys_recv(mire::pal::host::payload_u64(handle 0) base max_len 0)
+    return mire::pal::host::sys::recv(mire::pal::host::payload::u64(handle 0) base max_len 0)
 }
 
 // Close a socket.
 pub fn close: (sock :i64) {
-    set handle = mire::pal::host::typed_handle(sock mire::pal::host::kind_socket())
+    set handle = mire::pal::host::typed::handle(sock mire::pal::host::kind::socket())
     if handle == 0 { return }
-    set descriptor = mire::pal::host::payload_u64(handle 0)
-    if descriptor >= 0 { mire::pal::host::sys_close(descriptor) }
-    mire::pal::host::release_handle(handle)
+    set descriptor = mire::pal::host::payload::u64(handle 0)
+    if descriptor >= 0 { mire::pal::host::sys::close(descriptor) }
+    mire::pal::host::release::handle(handle)
 }

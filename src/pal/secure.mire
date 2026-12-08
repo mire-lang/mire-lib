@@ -13,12 +13,12 @@ load mire::pal::host
 
 // Allocate memory that is wiped on release. Returns null on failure.
 pub fn alloc: (size :i64) :ptr {
-    if size <= 0 { return mire::pal::host::null_ptr() }
+    if size <= 0 { return mire::pal::host::null::ptr() }
     // The header word holds the size, and the payload starts after it.
     set block = mire::pal::host::allocate(size + 8)
     if block == 0 {
-        mire::pal::host::set_error(mire::pal::host::err_no_mem() "out of memory")
-        return mire::pal::host::null_ptr()
+        mire::pal::host::set::error(mire::pal::host::err::no::mem() "out of memory")
+        return mire::pal::host::null::ptr()
     }
     set base = block mut
     set base[0] = size
@@ -30,7 +30,7 @@ pub fn alloc: (size :i64) :ptr {
 pub fn free: (p :ptr) {
     if p == 0 { return }
     set header = mire::pal::host::advance(p 0 - 8)
-    set size = mire::pal::host::load_u64(header)
+    set size = mire::pal::host::load::u64(header)
     if size > 0 {
         // The header is wiped too: the size of a secret is not a secret,
         // but the header and the payload share a page and the wipe is

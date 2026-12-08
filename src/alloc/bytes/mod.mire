@@ -10,7 +10,7 @@
 // string: no refcount, no NUL terminator, no UTF-8 invariant. The caller owns
 // it and must `free` it, and can contain any byte value including 0x00.
 //
-// Converting to `str` (with `to_str`) copies out a managed string of exactly
+// Converting to `str` (with `to::str`) copies out a managed string of exactly
 // `len` bytes, embedded NULs preserved. That is the bridge between the two
 // worlds: framing code stays in bytes, text handling stays in str.
 //
@@ -34,27 +34,27 @@ load mire::aux::pal
 //     set buf = bytes::alloc(16)
 //     if buf == 0 { ... }
 pub fn alloc: (size :i64) :ptr {
-    return mire::aux::pal::bytes_alloc(size)
+    return mire::aux::pal::bytes::alloc(size)
 }
 
 pub fn free: (buf :&ptr) {
-    mire::aux::pal::bytes_free(buf)
+    mire::aux::pal::bytes::free(buf)
 }
 
 // ── Single byte access ──────────────────────────────────────────
-// Named get_u8/set_u8 rather than at/set_at because `at` is a reserved word in
+// Named get::u8/set::u8 rather than at/set_at because `at` is a reserved word in
 // Mire (it introduces the `@[attr]` syntax and the `x at [i]` index form), so a
 // function called `at` does not even parse.
 //
 // These take an index, not a pointer, so callers never spell out
 // `bytes::offset(buf i)` at the call site.
 
-pub fn get_u8: (buf :&ptr, index :i64) :i64 {
-    return mire::aux::pal::read_u8(mire::aux::pal::ptr_add(buf index))
+pub fn get::u8: (buf :&ptr, index :i64) :i64 {
+    return mire::aux::pal::read::u8(mire::aux::pal::ptr::add(buf index))
 }
 
-pub fn set_u8: (buf :&ptr, index :i64, value :i64) {
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf index) value)
+pub fn set::u8: (buf :&ptr, index :i64, value :i64) {
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf index) value)
 }
 
 // ── Little-endian multi-byte access ─────────────────────────────
@@ -62,50 +62,50 @@ pub fn set_u8: (buf :&ptr, index :i64, value :i64) {
 // means a project never has to shift and mask by hand to assemble a length or a
 // type code, which is where sign bugs used to creep in.
 
-pub fn read_u16: (buf :&ptr, index :i64) :i64 {
-    return mire::aux::pal::read_u16(mire::aux::pal::ptr_add(buf index))
+pub fn read::u16: (buf :&ptr, index :i64) :i64 {
+    return mire::aux::pal::read::u16(mire::aux::pal::ptr::add(buf index))
 }
 
-pub fn read_u32: (buf :&ptr, index :i64) :i64 {
-    return mire::aux::pal::read_u32(mire::aux::pal::ptr_add(buf index))
+pub fn read::u32: (buf :&ptr, index :i64) :i64 {
+    return mire::aux::pal::read::u32(mire::aux::pal::ptr::add(buf index))
 }
 
-pub fn read_u64: (buf :&ptr, index :i64) :i64 {
-    return mire::aux::pal::read_u64(mire::aux::pal::ptr_add(buf index))
+pub fn read::u64: (buf :&ptr, index :i64) :i64 {
+    return mire::aux::pal::read::u64(mire::aux::pal::ptr::add(buf index))
 }
 
-pub fn write_u16: (buf :&ptr, index :i64, value :i64) {
-    mire::aux::pal::write_u16(mire::aux::pal::ptr_add(buf index) value)
+pub fn write::u16: (buf :&ptr, index :i64, value :i64) {
+    mire::aux::pal::write::u16(mire::aux::pal::ptr::add(buf index) value)
 }
 
-pub fn write_u32: (buf :&ptr, index :i64, value :i64) {
-    mire::aux::pal::write_u32(mire::aux::pal::ptr_add(buf index) value)
+pub fn write::u32: (buf :&ptr, index :i64, value :i64) {
+    mire::aux::pal::write::u32(mire::aux::pal::ptr::add(buf index) value)
 }
 
-pub fn write_u64: (buf :&ptr, index :i64, value :i64) {
-    mire::aux::pal::write_u64(mire::aux::pal::ptr_add(buf index) value)
+pub fn write::u64: (buf :&ptr, index :i64, value :i64) {
+    mire::aux::pal::write::u64(mire::aux::pal::ptr::add(buf index) value)
 }
 
 // ── Big-endian access ───────────────────────────────────────────
 // Network byte order, MSB first. Needed by every wire protocol that specifies
 // big-endian lengths or fields: WebSocket frame lengths, most network headers,
-// and so on. The runtime's read_u16/write_u16 and friends are little-endian, so
+// and so on. The runtime's read::u16/write::u16 and friends are little-endian, so
 // these are assembled byte by byte rather than reversed after the fact, which
 // also keeps them correct regardless of host order.
 //
 // Offsets are precomputed into locals because a parenthesised expression cannot
 // be passed as an argument.
 
-pub fn write_u16_be: (buf :&ptr, index :i64, value :i64) {
+pub fn write::u16::be: (buf :&ptr, index :i64, value :i64) {
     set off0 = index + 0
     set off1 = index + 1
     set sh0 = (value >> 8) & 0xFF
     set sh1 = (value >> 0) & 0xFF
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf off0) sh0)
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf off1) sh1)
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf off0) sh0)
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf off1) sh1)
 }
 
-pub fn write_u32_be: (buf :&ptr, index :i64, value :i64) {
+pub fn write::u32::be: (buf :&ptr, index :i64, value :i64) {
     set off0 = index + 0
     set off1 = index + 1
     set off2 = index + 2
@@ -114,13 +114,13 @@ pub fn write_u32_be: (buf :&ptr, index :i64, value :i64) {
     set sh1 = (value >> 16) & 0xFF
     set sh2 = (value >> 8) & 0xFF
     set sh3 = (value >> 0) & 0xFF
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf off0) sh0)
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf off1) sh1)
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf off2) sh2)
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf off3) sh3)
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf off0) sh0)
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf off1) sh1)
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf off2) sh2)
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf off3) sh3)
 }
 
-pub fn write_u64_be: (buf :&ptr, index :i64, value :i64) {
+pub fn write::u64::be: (buf :&ptr, index :i64, value :i64) {
     set off0 = index + 0
     set off1 = index + 1
     set off2 = index + 2
@@ -137,31 +137,31 @@ pub fn write_u64_be: (buf :&ptr, index :i64, value :i64) {
     set sh5 = (value >> 16) & 0xFF
     set sh6 = (value >> 8) & 0xFF
     set sh7 = (value >> 0) & 0xFF
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf off0) sh0)
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf off1) sh1)
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf off2) sh2)
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf off3) sh3)
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf off4) sh4)
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf off5) sh5)
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf off6) sh6)
-    mire::aux::pal::write_u8(mire::aux::pal::ptr_add(buf off7) sh7)
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf off0) sh0)
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf off1) sh1)
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf off2) sh2)
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf off3) sh3)
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf off4) sh4)
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf off5) sh5)
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf off6) sh6)
+    mire::aux::pal::write::u8(mire::aux::pal::ptr::add(buf off7) sh7)
 }
 
-pub fn read_u16_be: (buf :&ptr, index :i64) :i64 {
+pub fn read::u16::be: (buf :&ptr, index :i64) :i64 {
     set hi_off = index
     set lo_off = index + 1
-    set hi = mire::aux::pal::read_u8(mire::aux::pal::ptr_add(buf hi_off))
-    set lo = mire::aux::pal::read_u8(mire::aux::pal::ptr_add(buf lo_off))
+    set hi = mire::aux::pal::read::u8(mire::aux::pal::ptr::add(buf hi_off))
+    set lo = mire::aux::pal::read::u8(mire::aux::pal::ptr::add(buf lo_off))
     set hi_sh = hi << 8
     return hi_sh + lo
 }
 
-pub fn read_u64_be: (buf :&ptr, index :i64) :i64 {
+pub fn read::u64::be: (buf :&ptr, index :i64) :i64 {
     set acc = 0 :i64 mut
     set i = 0 :i64 mut
     while i < 8 {
         set off = index + i
-        set byte = mire::aux::pal::read_u8(mire::aux::pal::ptr_add(buf off))
+        set byte = mire::aux::pal::read::u8(mire::aux::pal::ptr::add(buf off))
         set shifted = acc << 8
         set acc = shifted + byte
         set i = i + 1
@@ -174,23 +174,23 @@ pub fn read_u64_be: (buf :&ptr, index :i64) :i64 {
 // Copies `len` bytes out of the buffer into a managed string. The length is
 // explicit, so embedded NULs survive; do not use this on a string you expect to
 // be NUL-terminated.
-pub fn to_str: (buf :&ptr, len :i64) :str {
-    return mire::aux::pal::managed_from_slice(buf len)
+pub fn to::str: (buf :&ptr, len :i64) :str {
+    return mire::aux::pal::managed::from::slice(buf len)
 }
 
 // One byte of a managed string, by index. Works on any byte including 0x00,
 // because it goes through the runtime rather than a strlen-based scan. Use this
 // rather than `strings::char_at`, which is documented as returning a codepoint
 // but actually returns the byte.
-pub fn get_str_u8: (src :&str, index :i64) :i64 {
-    return mire::aux::pal::read_u8(mire::aux::pal::ptr_add(src index))
+pub fn get::str::u8: (src :&str, index :i64) :i64 {
+    return mire::aux::pal::read::u8(mire::aux::pal::ptr::add(src index))
 }
 
 // Byte length of a managed string, embedded NULs included. `strings::len` is not
 // necessarily this (see the stdlib's own caveats), and framing code that indexes
 // raw bytes must not be surprised by a short count.
-pub fn str_len: (src :&str) :i64 {
-    return mire::aux::pal::managed_len(src)
+pub fn str::len: (src :&str) :i64 {
+    return mire::aux::pal::managed::len(src)
 }
 
 // ── Copying between buffers and strings ─────────────────────────
@@ -198,7 +198,7 @@ pub fn str_len: (src :&str) :i64 {
 // performs: appending a fixed-size header, then appending a payload whose length
 // is already known.
 
-pub fn write_str_at: (buf :&ptr, index :i64, src :&str, len :i64) {
+pub fn write::str::at: (buf :&ptr, index :i64, src :&str, len :i64) {
     // Copying a managed string's bytes one at a time. `at` reads a byte and
     // `set_at` writes one, so this works for any byte including 0x00; it is
     // O(len) with no hidden strlen anywhere.
@@ -209,28 +209,28 @@ pub fn write_str_at: (buf :&ptr, index :i64, src :&str, len :i64) {
         // reported as "Unknown function 'buf'"), so the sum has to live in its
         // own statement.
         set dst_off = index + i
-        set dst_ptr = mire::aux::pal::ptr_add(buf dst_off)
-        set src_ptr = mire::aux::pal::ptr_add(src i)
-        mire::aux::pal::write_u8(dst_ptr mire::aux::pal::read_u8(src_ptr))
+        set dst_ptr = mire::aux::pal::ptr::add(buf dst_off)
+        set src_ptr = mire::aux::pal::ptr::add(src i)
+        mire::aux::pal::write::u8(dst_ptr mire::aux::pal::read::u8(src_ptr))
         set i = i + 1
     }
 }
 
 // Reads `len` bytes starting at `index` out of a managed string. The caller
 // must already know those bytes exist.
-pub fn read_str_at: (src :&str, index :i64, len :i64) :str {
-    set tmp = mire::aux::pal::bytes_alloc(len)
+pub fn read::str::at: (src :&str, index :i64, len :i64) :str {
+    set tmp = mire::aux::pal::bytes::alloc(len)
     if tmp == 0 {
         return ""
     }
     set i = 0 :i64 mut
     while i < len {
         set src_off = index + i
-        set src_ptr = mire::aux::pal::ptr_add(src src_off)
-        mire::aux::pal::write_u8(mire::aux::pal::ptr_add(tmp i) mire::aux::pal::read_u8(src_ptr))
+        set src_ptr = mire::aux::pal::ptr::add(src src_off)
+        mire::aux::pal::write::u8(mire::aux::pal::ptr::add(tmp i) mire::aux::pal::read::u8(src_ptr))
         set i = i + 1
     }
-    set out = mire::aux::pal::managed_from_slice(tmp len)
-    mire::aux::pal::bytes_free(tmp)
+    set out = mire::aux::pal::managed::from::slice(tmp len)
+    mire::aux::pal::bytes::free(tmp)
     return out
 }

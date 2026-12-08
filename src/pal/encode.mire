@@ -62,12 +62,12 @@ pub fn base64: (data :&str, length :i64) :str {
     set position = 0 :i64 mut
     while position < length {
         set remaining = length - position
-        set triple = mire::pal::host::load_u8(mire::pal::host::advance(source position)) << 16 mut
+        set triple = mire::pal::host::load::u8(mire::pal::host::advance(source position)) << 16 mut
         if remaining > 1 {
-            set triple = triple | (mire::pal::host::load_u8(mire::pal::host::advance(source position + 1)) << 8)
+            set triple = triple | (mire::pal::host::load::u8(mire::pal::host::advance(source position + 1)) << 8)
         }
         if remaining > 2 {
-            set triple = triple | mire::pal::host::load_u8(mire::pal::host::advance(source position + 2))
+            set triple = triple | mire::pal::host::load::u8(mire::pal::host::advance(source position + 2))
         }
         // The four digits of the group, one at a time: a name and a value in
         // parentheses would read as a call.
@@ -75,22 +75,22 @@ pub fn base64: (data :&str, length :i64) :str {
         set second = (triple >> 12) & 63
         set third = (triple >> 6) & 63
         set fourth = triple & 63
-        mire::pal::host::store_u8(mire::pal::host::advance(out written) mire::pal::host::byte_at(alphabet first))
-        mire::pal::host::store_u8(mire::pal::host::advance(out written + 1) mire::pal::host::byte_at(alphabet second))
+        mire::pal::host::store::u8(mire::pal::host::advance(out written) mire::pal::host::byte::at(alphabet first))
+        mire::pal::host::store::u8(mire::pal::host::advance(out written + 1) mire::pal::host::byte::at(alphabet second))
         if remaining > 1 {
-            mire::pal::host::store_u8(mire::pal::host::advance(out written + 2) mire::pal::host::byte_at(alphabet third))
+            mire::pal::host::store::u8(mire::pal::host::advance(out written + 2) mire::pal::host::byte::at(alphabet third))
         } else {
-            mire::pal::host::store_u8(mire::pal::host::advance(out written + 2) 61)
+            mire::pal::host::store::u8(mire::pal::host::advance(out written + 2) 61)
         }
         if remaining > 2 {
-            mire::pal::host::store_u8(mire::pal::host::advance(out written + 3) mire::pal::host::byte_at(alphabet fourth))
+            mire::pal::host::store::u8(mire::pal::host::advance(out written + 3) mire::pal::host::byte::at(alphabet fourth))
         } else {
-            mire::pal::host::store_u8(mire::pal::host::advance(out written + 3) 61)
+            mire::pal::host::store::u8(mire::pal::host::advance(out written + 3) 61)
         }
         set written += 4
         set position += 3
     }
-    set text = mire::pal::host::from_slice(out written)
+    set text = mire::pal::host::from::slice(out written)
     mire::pal::host::release(out)
     return text
 }
@@ -100,7 +100,7 @@ pub fn base64: (data :&str, length :i64) :str {
 // The text may be wrapped in lines and may carry the padding; both are
 // ignored. A character that is not part of the encoding makes the whole
 // call fail, and an empty string is the answer.
-pub fn base64_decode: (text :&str) :str {
+pub fn base64::decode: (text :&str) :str {
     set length = mire::str::len(text)
     if length <= 0 { return "" }
     set out = mire::pal::host::allocate(length)
@@ -110,14 +110,14 @@ pub fn base64_decode: (text :&str) :str {
     set written = 0 :i64 mut
     set index = 0 :i64 mut
     while index < length {
-        set byte = mire::pal::host::byte_at(text index) mut
+        set byte = mire::pal::host::byte::at(text index) mut
         set index += 1
         if byte == 61 { continue }
         if base64_space(byte) { continue }
         set value = base64_value(byte)
         if value < 0 {
             mire::pal::host::release(out)
-            mire::pal::host::set_error(mire::pal::host::err_invalid() "the text is not base64")
+            mire::pal::host::set::error(mire::pal::host::err::invalid() "the text is not base64")
             return ""
         }
         set accumulator = (accumulator << 6) | value
@@ -125,11 +125,11 @@ pub fn base64_decode: (text :&str) :str {
         if bits >= 8 {
             set bits -= 8
             set byte = (accumulator >> bits) & 255
-            mire::pal::host::store_u8(mire::pal::host::advance(out written) byte)
+            mire::pal::host::store::u8(mire::pal::host::advance(out written) byte)
             set written += 1
         }
     }
-    set bytes = mire::pal::host::from_slice(out written)
+    set bytes = mire::pal::host::from::slice(out written)
     mire::pal::host::release(out)
     return bytes
 }
@@ -147,15 +147,15 @@ pub fn hex: (data :&str, length :i64) :str {
     set written = 0 :i64 mut
     set index = 0 :i64 mut
     while index < length {
-        set byte = mire::pal::host::load_u8(mire::pal::host::advance(source index)) mut
+        set byte = mire::pal::host::load::u8(mire::pal::host::advance(source index)) mut
         set high = (byte >> 4) & 15
         set low = byte & 15
-        mire::pal::host::store_u8(mire::pal::host::advance(out written) mire::pal::host::byte_at(digits high))
-        mire::pal::host::store_u8(mire::pal::host::advance(out written + 1) mire::pal::host::byte_at(digits low))
+        mire::pal::host::store::u8(mire::pal::host::advance(out written) mire::pal::host::byte::at(digits high))
+        mire::pal::host::store::u8(mire::pal::host::advance(out written + 1) mire::pal::host::byte::at(digits low))
         set written += 2
         set index += 1
     }
-    set text = mire::pal::host::from_slice(out written)
+    set text = mire::pal::host::from::slice(out written)
     mire::pal::host::release(out)
     return text
 }
@@ -164,7 +164,7 @@ pub fn hex: (data :&str, length :i64) :str {
 //
 // The text may be wrapped in lines; the white space in it is ignored. A
 // character that is not a hexadecimal digit makes the call fail.
-pub fn hex_decode: (text :&str) :str {
+pub fn hex::decode: (text :&str) :str {
     set length = mire::str::len(text)
     if length <= 0 { return "" }
     set out = mire::pal::host::allocate(length / 2 + 1)
@@ -173,20 +173,20 @@ pub fn hex_decode: (text :&str) :str {
     set high = 0 :i64 mut
     set index = 0 :i64 mut
     while index < length {
-        set byte = mire::pal::host::byte_at(text index) mut
+        set byte = mire::pal::host::byte::at(text index) mut
         set index += 1
         if byte == 32 || byte == 9 || byte == 10 || byte == 13 { continue }
         set value = hex_value(byte)
         if value < 0 {
             mire::pal::host::release(out)
-            mire::pal::host::set_error(mire::pal::host::err_invalid() "the text is not hexadecimal")
+            mire::pal::host::set::error(mire::pal::host::err::invalid() "the text is not hexadecimal")
             return ""
         }
         if high == 0 {
             set high = value + 1
         } else {
             set byte = (high - 1) * 16 + value
-            mire::pal::host::store_u8(mire::pal::host::advance(out written) byte)
+            mire::pal::host::store::u8(mire::pal::host::advance(out written) byte)
             set written += 1
             set high = 0
         }
@@ -194,10 +194,10 @@ pub fn hex_decode: (text :&str) :str {
     if high != 0 {
         // A digit without its other half is not a byte.
         mire::pal::host::release(out)
-        mire::pal::host::set_error(mire::pal::host::err_invalid() "the text is not hexadecimal")
+        mire::pal::host::set::error(mire::pal::host::err::invalid() "the text is not hexadecimal")
         return ""
     }
-    set bytes = mire::pal::host::from_slice(out written)
+    set bytes = mire::pal::host::from::slice(out written)
     mire::pal::host::release(out)
     return bytes
 }

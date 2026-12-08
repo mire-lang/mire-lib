@@ -67,7 +67,7 @@ pub fn bind: (port :u16, flags :i32) :i64 {
     if flags == 1 { set kind = sock_stream() }
     if flags == 2 { set kind = sock_dgram() }
     if kind == 0 {
-        mire::pal::host::set_error(mire::pal::host::err_invalid() "unknown kind of listener")
+        mire::pal::host::set::error(mire::pal::host::err::invalid() "unknown kind of listener")
         return 0
     }
 
@@ -76,14 +76,14 @@ pub fn bind: (port :u16, flags :i32) :i64 {
     set number = (port :i64)
     set address = mire::pal::host::block(2)
     if address == 0 { return 0 }
-    mire::pal::host::store_u16(address family_inet())
-    mire::pal::host::store_u16(mire::pal::host::advance(address 2) network_port(number))
-    mire::pal::host::store_u32(mire::pal::host::advance(address 4) 0)
-    mire::pal::host::store_u32(mire::pal::host::advance(address 8) 0)
+    mire::pal::host::store::u16(address family_inet())
+    mire::pal::host::store::u16(mire::pal::host::advance(address 2) network_port(number))
+    mire::pal::host::store::u32(mire::pal::host::advance(address 4) 0)
+    mire::pal::host::store::u32(mire::pal::host::advance(address 8) 0)
 
-    set descriptor = mire::pal::host::sys_socket(family_inet() kind | sock_cloexec() 0)
+    set descriptor = mire::pal::host::sys::socket(family_inet() kind | sock_cloexec() 0)
     if descriptor < 0 {
-        mire::pal::host::fail_errno("could not open the socket")
+        mire::pal::host::fail::errno("could not open the socket")
         mire::pal::host::release(address)
         return 0
     }
@@ -92,23 +92,23 @@ pub fn bind: (port :u16, flags :i32) :i64 {
     // not have to wait for the old socket to fade.
     set reuse = mire::pal::host::block(1)
     if reuse != 0 {
-        mire::pal::host::store_u32(reuse 1)
-        mire::pal::host::sys_setsockopt(descriptor level_socket() option_reuse() reuse 4)
+        mire::pal::host::store::u32(reuse 1)
+        mire::pal::host::sys::setsockopt(descriptor level_socket() option_reuse() reuse 4)
         mire::pal::host::release(reuse)
     }
 
-    if mire::pal::host::sys_bind(descriptor address inet_length()) != 0 {
-        mire::pal::host::fail_errno("could not bind the port")
-        mire::pal::host::sys_close(descriptor)
+    if mire::pal::host::sys::bind(descriptor address inet_length()) != 0 {
+        mire::pal::host::fail::errno("could not bind the port")
+        mire::pal::host::sys::close(descriptor)
         mire::pal::host::release(address)
         return 0
     }
     mire::pal::host::release(address)
 
     if kind == sock_stream() {
-        if mire::pal::host::sys_listen(descriptor backlog()) != 0 {
-            mire::pal::host::fail_errno("could not listen on the port")
-            mire::pal::host::sys_close(descriptor)
+        if mire::pal::host::sys::listen(descriptor backlog()) != 0 {
+            mire::pal::host::fail::errno("could not listen on the port")
+            mire::pal::host::sys::close(descriptor)
             return 0
         }
     }
@@ -123,38 +123,38 @@ pub fn bind: (port :u16, flags :i32) :i64 {
 // an empty path means there is none.
 pub fn adopt: (descriptor :i64, path :&str) :i64 {
     if descriptor < 0 { return 0 }
-    set block = mire::pal::host::handle_block(mire::pal::host::kind_listener() payload_words())
+    set block = mire::pal::host::handle::block(mire::pal::host::kind::listener() payload_words())
     if block == 0 {
-        mire::pal::host::sys_close(descriptor)
+        mire::pal::host::sys::close(descriptor)
         return 0
     }
-    mire::pal::host::set_payload_u64(block 0 descriptor)
-    mire::pal::host::set_payload_u64(block 1 0)
+    mire::pal::host::set::payload::u64(block 0 descriptor)
+    mire::pal::host::set::payload::u64(block 1 0)
     if path == "" {
-        mire::pal::host::set_payload_u64(block 2 0)
+        mire::pal::host::set::payload::u64(block 2 0)
     } else {
-        set copy = mire::pal::host::cstr_copy(path)
+        set copy = mire::pal::host::cstr::copy(path)
         set address = (copy :i64)
-        mire::pal::host::set_payload_u64(block 2 address)
+        mire::pal::host::set::payload::u64(block 2 address)
     }
     return block
 }
 
 // Accept a connection. Returns the socket handle of the client.
 pub fn accept: (listener :i64) :i64 {
-    set handle = mire::pal::host::typed_handle(listener mire::pal::host::kind_listener())
+    set handle = mire::pal::host::typed::handle(listener mire::pal::host::kind::listener())
     if handle == 0 { return 0 }
-    set opened = mire::pal::host::sys_accept4(mire::pal::host::payload_u64(handle 0) mire::pal::host::null_ptr() mire::pal::host::null_ptr() sock_cloexec())
+    set opened = mire::pal::host::sys::accept4(mire::pal::host::payload::u64(handle 0) mire::pal::host::null::ptr() mire::pal::host::null::ptr() sock_cloexec())
     if opened < 0 {
-        mire::pal::host::fail_errno("could not accept the connection")
+        mire::pal::host::fail::errno("could not accept the connection")
         return 0
     }
-    set block = mire::pal::host::handle_block(mire::pal::host::kind_socket() 1)
+    set block = mire::pal::host::handle::block(mire::pal::host::kind::socket() 1)
     if block == 0 {
-        mire::pal::host::sys_close(opened)
+        mire::pal::host::sys::close(opened)
         return 0
     }
-    mire::pal::host::set_payload_u64(block 0 opened)
+    mire::pal::host::set::payload::u64(block 0 opened)
     return block
 }
 
@@ -163,15 +163,15 @@ pub fn accept: (listener :i64) :i64 {
 // A listener that carries datagrams has no connection to send through, so
 // the bytes go back to the peer it heard from last.
 pub fn send: (listener :i64, data :&str, len :i64) :i64 {
-    set handle = mire::pal::host::typed_handle(listener mire::pal::host::kind_listener())
+    set handle = mire::pal::host::typed::handle(listener mire::pal::host::kind::listener())
     if handle == 0 { return 0 - 1 }
     if len <= 0 { return 0 - 1 }
     set base = (data :ptr)
     if base == 0 { return 0 - 1 }
-    set peer = mire::pal::host::advance(mire::pal::host::handle_ptr(handle) peer_offset())
-    set peer_length = mire::pal::host::payload_u64(handle 1)
+    set peer = mire::pal::host::advance(mire::pal::host::handle::ptr(handle) peer_offset())
+    set peer_length = mire::pal::host::payload::u64(handle 1)
     if peer_length <= 0 { return 0 - 1 }
-    return mire::pal::host::sys_sendto(mire::pal::host::payload_u64(handle 0) base len 0 peer peer_length)
+    return mire::pal::host::sys::sendto(mire::pal::host::payload::u64(handle 0) base len 0 peer peer_length)
 }
 
 // Receive bytes into `buf`.
@@ -179,23 +179,23 @@ pub fn send: (listener :i64, data :&str, len :i64) :i64 {
 // The peer the bytes came from is remembered, so the reply can be sent back
 // to it.
 pub fn recv: (listener :i64, buf :&mut str, max_len :i64) :i64 {
-    set handle = mire::pal::host::typed_handle(listener mire::pal::host::kind_listener())
+    set handle = mire::pal::host::typed::handle(listener mire::pal::host::kind::listener())
     if handle == 0 { return 0 - 1 }
     if max_len <= 0 { return 0 - 1 }
     set base = (buf :ptr)
     if base == 0 { return 0 - 1 }
-    set peer = mire::pal::host::advance(mire::pal::host::handle_ptr(handle) peer_offset())
+    set peer = mire::pal::host::advance(mire::pal::host::handle::ptr(handle) peer_offset())
     set length = mire::pal::host::block(1)
     if length == 0 { return 0 - 1 }
     // The length of the address is the room the listener has for it.
-    mire::pal::host::store_u32(length peer_capacity())
-    set total = mire::pal::host::sys_recvfrom(mire::pal::host::payload_u64(handle 0) base max_len 0 peer length)
+    mire::pal::host::store::u32(length peer_capacity())
+    set total = mire::pal::host::sys::recvfrom(mire::pal::host::payload::u64(handle 0) base max_len 0 peer length)
     if total < 0 {
         mire::pal::host::release(length)
-        mire::pal::host::fail_errno("could not receive")
+        mire::pal::host::fail::errno("could not receive")
         return 0 - 1
     }
-    mire::pal::host::set_payload_u64(handle 1 mire::pal::host::load_u32(length))
+    mire::pal::host::set::payload::u64(handle 1 mire::pal::host::load::u32(length))
     mire::pal::host::release(length)
     return total
 }
@@ -205,14 +205,14 @@ pub fn recv: (listener :i64, buf :&mut str, max_len :i64) :i64 {
 // A unix listener removes the socket it made: the path would otherwise stay
 // in the filesystem and refuse the next bind.
 pub fn close: (listener :i64) {
-    set handle = mire::pal::host::typed_handle(listener mire::pal::host::kind_listener())
+    set handle = mire::pal::host::typed::handle(listener mire::pal::host::kind::listener())
     if handle == 0 { return }
-    set descriptor = mire::pal::host::payload_u64(handle 0)
-    if descriptor >= 0 { mire::pal::host::sys_close(descriptor) }
-    set path = mire::pal::host::pointer(mire::pal::host::payload_u64(handle 2))
+    set descriptor = mire::pal::host::payload::u64(handle 0)
+    if descriptor >= 0 { mire::pal::host::sys::close(descriptor) }
+    set path = mire::pal::host::pointer(mire::pal::host::payload::u64(handle 2))
     if path != 0 {
-        mire::pal::host::sys_unlink_at(path)
+        mire::pal::host::sys::unlink::at(path)
         mire::pal::host::release(path)
     }
-    mire::pal::host::release_handle(handle)
+    mire::pal::host::release::handle(handle)
 }

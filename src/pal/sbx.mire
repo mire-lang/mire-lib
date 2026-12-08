@@ -2,12 +2,12 @@
 //
 // The sandbox gates every absolute-path filesystem entry point behind a
 // capability root. Operations outside the root need an explicit permit; the
-// runtime opts in globally with `set_unsafe`, which is the escape hatch used
+// runtime opts in globally with `set::unsafe`, which is the escape hatch used
 // by the language server, the compiler driver and the freestanding bootstrap.
 //
-//   mire::pal::sbx::set_root("/srv/project")
-//   mire::pal::sbx::set_tool_home("/srv/owl")
-//   mire::pal::sbx::set_unsafe(1)
+//   mire::pal::sbx::set::root("/srv/project")
+//   mire::pal::sbx::set::tool::home("/srv/owl")
+//   mire::pal::sbx::set::unsafe(1)
 //   mire::pal::sbx::permit("/srv/other/file")
 //
 // The policy is the one the C platform layer enforced, in the same three
@@ -33,12 +33,12 @@ load mire::pal::host
 // The reason a path was denied.
 //
 // The numbers are the ones the C platform layer used.
-pub fn reason_allowed: () :i64 { return 0 }
-pub fn reason_no_root: () :i64 { return 1 }
-pub fn reason_absolute: () :i64 { return 2 }
-pub fn reason_escape: () :i64 { return 3 }
-pub fn reason_traversal: () :i64 { return 4 }
-pub fn reason_symlink: () :i64 { return 5 }
+pub fn reason::allowed: () :i64 { return 0 }
+pub fn reason::no::root: () :i64 { return 1 }
+pub fn reason::absolute: () :i64 { return 2 }
+pub fn reason::escape: () :i64 { return 3 }
+pub fn reason::traversal: () :i64 { return 4 }
+pub fn reason::symlink: () :i64 { return 5 }
 
 // The verdicts of one candidate root.
 fn verdict_ok: () :i64 { return 0 }
@@ -71,19 +71,19 @@ set check_dotdot = 0 mut
 // A root that does not exist cannot contain anything, so a root that does
 // not resolve is recorded as empty rather than as the caller's string: a
 // typo denies rather than accidentally widening the hole.
-pub fn set_root: (root :&str) {
+pub fn set::root: (root :&str) {
     if root == "" {
         set root_path = ""
         set root_known = 1
         return
     }
-    set resolved = mire::pal::host::real_path(root)
+    set resolved = mire::pal::host::real::path(root)
     if resolved == "" {
         set root_path = ""
         set root_known = 1
         return
     }
-    set root_path = mire::pal::host::strip_trailing(resolved)
+    set root_path = mire::pal::host::strip::trailing(resolved)
     set root_known = 1
 }
 
@@ -95,11 +95,11 @@ pub fn set_root: (root :&str) {
 // where the program began.
 pub fn root: () :str {
     if root_known == 0 {
-        set start = mire::pal::host::startup_cwd() mut
+        set start = mire::pal::host::startup::cwd() mut
         if start == "" {
             // The runtime did not capture one: the directory of the moment
             // is the best answer there is.
-            set start = mire::pal::host::current_dir()
+            set start = mire::pal::host::current::dir()
         }
         set root_path = start
         set root_known = 1
@@ -117,21 +117,21 @@ pub fn root: () :str {
 // The tool's own home may not exist yet on a first run, so the deepest
 // existing ancestor is resolved instead and the directory is authorised
 // there.
-pub fn set_tool_home: (path :&str) {
+pub fn set::tool::home: (path :&str) {
     if path == "" {
         set tool_home_path = ""
         set tool_home_known = 1
         return
     }
-    set resolved = mire::pal::host::real_path(path) mut
+    set resolved = mire::pal::host::real::path(path) mut
     if resolved != "" {
-        set tool_home_path = mire::pal::host::strip_trailing(resolved)
+        set tool_home_path = mire::pal::host::strip::trailing(resolved)
         set tool_home_known = 1
         return
     }
     // The directory is not there yet: the parent of the last segment is the
     // deepest place that is.
-    set cut = mire::pal::host::last_byte(path 47)
+    set cut = mire::pal::host::last::byte(path 47)
     if cut < 0 {
         set tool_home_path = ""
         set tool_home_known = 1
@@ -143,18 +143,18 @@ pub fn set_tool_home: (path :&str) {
     } else {
         set parent = mire::str::substr(path 0 cut)
     }
-    set resolved = mire::pal::host::real_path(parent)
+    set resolved = mire::pal::host::real::path(parent)
     if resolved == "" {
         set tool_home_path = ""
         set tool_home_known = 1
         return
     }
-    set tool_home_path = mire::pal::host::strip_trailing(resolved)
+    set tool_home_path = mire::pal::host::strip::trailing(resolved)
     set tool_home_known = 1
 }
 
 // The authorised tool home, or an empty string when none is set.
-pub fn tool_home: () :str {
+pub fn tool::home: () :str {
     if tool_home_known == 0 { return "" }
     if tool_home_path == "" { return "" }
     // The copy keeps the global alive: see `root`.
@@ -168,7 +168,7 @@ pub fn tool_home: () :str {
 //
 // The depth is a count rather than a flag, so a nested scope that forgets
 // to close does not silently widen the hole for the rest of the program.
-pub fn set_unsafe: (depth :i64) :bool {
+pub fn set::unsafe: (depth :i64) :bool {
     set value = depth mut
     if value < 0 { set value = 0 }
     set unsafe_count = value
@@ -176,7 +176,7 @@ pub fn set_unsafe: (depth :i64) :bool {
 }
 
 // Current unsafe depth.
-pub fn unsafe_depth: () :i64 { return unsafe_count }
+pub fn unsafe::depth: () :i64 { return unsafe_count }
 
 // ── The denial bookkeeping ─────────────────────────────────────────────────
 
@@ -184,14 +184,14 @@ pub fn unsafe_depth: () :i64 { return unsafe_count }
 pub fn reason: () :i64 { return last_reason }
 
 // Human-readable form of `reason`.
-pub fn reason_text: () :str {
+pub fn reason::text: () :str {
     set value = last_reason
-    if value == reason_allowed() { return "allowed" }
-    if value == reason_no_root() { return "sandbox has no root; every absolute path is denied" }
-    if value == reason_absolute() { return "absolute path is outside the sandbox root" }
-    if value == reason_escape() { return "path escapes the sandbox root via .." }
-    if value == reason_traversal() { return "path escapes the filesystem root" }
-    if value == reason_symlink() { return "path resolves through a symlink out of the sandbox" }
+    if value == reason::allowed() { return "allowed" }
+    if value == reason::no::root() { return "sandbox has no root; every absolute path is denied" }
+    if value == reason::absolute() { return "absolute path is outside the sandbox root" }
+    if value == reason::escape() { return "path escapes the sandbox root via .." }
+    if value == reason::traversal() { return "path escapes the filesystem root" }
+    if value == reason::symlink() { return "path resolves through a symlink out of the sandbox" }
     return "unknown"
 }
 
@@ -212,17 +212,17 @@ fn deny: (reason_code :i64, message :&str) :bool {
 
 // True when `path` may be accessed under the current sandbox rules.
 pub fn permit: (path :&str) :bool {
-    set last_reason = reason_allowed()
+    set last_reason = reason::allowed()
     set last_detail = ""
 
     if path == "" {
-        return deny(reason_traversal() "empty path")
+        return deny(reason::traversal() "empty path")
     }
     if unsafe_count > 0 { return true }
 
     set project_root = root()
     if project_root == "" {
-        return deny(reason_no_root() "no sandbox root configured")
+        return deny(reason::no::root() "no sandbox root configured")
     }
 
     // The project root first: it is the common case.
@@ -233,7 +233,7 @@ pub fn permit: (path :&str) :bool {
     // The tool's own home, if this program asked for it. The same three
     // stages, so a traversal or a symlink escape out of the tool home is
     // rejected exactly as it is out of the project.
-    set home = tool_home()
+    set home = tool::home()
     if home != "" {
         set home_verdict = check_under(path home) mut
         set home_dotdot = check_dotdot mut
@@ -247,18 +247,18 @@ pub fn permit: (path :&str) :bool {
     // and a `..` are both real attempts to leave, and a caller logging the
     // reason needs to see which one it was.
     if verdict == verdict_symlink() {
-        return deny(reason_symlink() path)
+        return deny(reason::symlink() path)
     }
     if dotdot != 0 {
-        return deny(reason_escape() path)
+        return deny(reason::escape() path)
     }
-    return deny(reason_absolute() path)
+    return deny(reason::absolute() path)
 }
 
 // Like `permit`, but records the reason when the path is denied.
-pub fn permit_or_error: (path :&str) :bool {
+pub fn permit::or::error: (path :&str) :bool {
     if permit(path) { return true }
-    mire::pal::host::set_error(mire::pal::host::err_permission() reason_text())
+    mire::pal::host::set::error(mire::pal::host::err::permission() reason::text())
     return false
 }
 
@@ -270,7 +270,7 @@ pub fn permit_or_error: (path :&str) :bool {
 // "was this an escape attempt" is the question worth answering in a log.
 fn check_under: (path :&str, root :&str) :i64 {
     set joined = "" :str mut
-    if mire::pal::host::byte_at(path 0) == 47 {
+    if mire::pal::host::byte::at(path 0) == 47 {
         set joined = mire::str::copy(path)
     } else {
         set joined = mire::str::concat(root "/")
@@ -316,13 +316,13 @@ fn contains_dotdot: (path :&str) :bool {
 fn symlink_escapes: (lexical :&str, root :&str) :bool {
     set probe = mire::str::copy(lexical) mut
     while true {
-        set resolved = mire::pal::host::real_path(probe)
+        set resolved = mire::pal::host::real::path(probe)
         if resolved != "" {
             if !mire::pal::host::under(root resolved) { return true }
             return false
         }
         if probe == "/" { return false }
-        set parent = mire::pal::host::dir_name(probe)
+        set parent = mire::pal::host::dir::name(probe)
         if parent == probe { return false }
         set probe = parent
     }

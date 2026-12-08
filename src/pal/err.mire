@@ -17,13 +17,13 @@ module err
 load mire::pal::host
 
 // Last error code. 0 when the last call succeeded.
-pub fn last: () :i64 { return mire::pal::host::error_code() }
+pub fn last: () :i64 { return mire::pal::host::error::code() }
 
 // Message of the last error. Empty when there is none.
-pub fn last_message: () :str { return mire::pal::host::error_message() }
+pub fn last::message: () :str { return mire::pal::host::error::message() }
 
 // Human-readable form of an error code.
-pub fn text: (code :i64) :str { return mire::pal::host::error_text(code) }
+pub fn text: (code :i64) :str { return mire::pal::host::error::text(code) }
 
 // Clear the last error.
-pub fn clear: () { mire::pal::host::clear_error() }
+pub fn clear: () { mire::pal::host::clear::error() }

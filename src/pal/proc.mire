@@ -33,10 +33,10 @@ set last_shell_status = 0 - 1 mut
 // The numbers are the ones the C platform layer published: a child is asked
 // to wait, to have its output captured, to have its errors captured, or to
 // have both folded into one pipe.
-pub fn spawn_wait: () :i64 { return 1 }
-pub fn capture_stdout: () :i64 { return 2 }
-pub fn capture_stderr: () :i64 { return 4 }
-pub fn merge_stderr: () :i64 { return 8 }
+pub fn spawn::wait: () :i64 { return 1 }
+pub fn capture::stdout: () :i64 { return 2 }
+pub fn capture::stderr: () :i64 { return 4 }
+pub fn merge::stderr: () :i64 { return 8 }
 
 // The layout of the block a process handle stands for:
 //
@@ -73,29 +73,29 @@ fn wait_running: () :i64 { return 0 - 2 }
 // Exit status of the last process the platform layer waited for: the child's
 // own code, 127 when the process could not be spawned and 126 when the
 // working directory was unusable.
-pub fn last_exit: () :i64 { return last_exit_code }
+pub fn last::exit: () :i64 { return last_exit_code }
 
 // The same value under a name that cannot be shadowed.
 //
 // A package whose own module is also called `proc` gives its functions the
 // same `proc.` namespace the loader uses for this category. A call to
-// `last_exit` there reaches the package's own function instead of this one,
+// `last::exit` there reaches the package's own function instead of this one,
 // so the package has a name of its own to ask for the platform's answer.
-pub fn last_exit_status: () :i64 { return last_exit() }
+pub fn last::exit::status: () :i64 { return last::exit() }
 
 // Run `cmd` with `args` and capture its output. Blocks until the child is
-// done; the exit status is left for `last_exit`.
+// done; the exit status is left for `last::exit`.
 //
 // Only the output of the child is captured: what it writes to its error
 // stream goes to the error stream of the program, where a person can see it.
-// `capture_merged` is the one that takes the two together.
+// `capture::merged` is the one that takes the two together.
 pub fn capture: (cmd :&str, args :vec[str]) :str {
-    return capture_in(cmd args "")
+    return capture::in(cmd args "")
 }
 
 // Run `cmd` with `args` from `cwd`. An empty `cwd` keeps the current one.
-pub fn capture_in: (cmd :&str, args :vec[str], cwd :&str) :str {
-    set job = start_in(cmd args cwd)
+pub fn capture::in: (cmd :&str, args :vec[str], cwd :&str) :str {
+    set job = start::in(cmd args cwd)
     if job == 0 { return "" }
     return collect(job)
 }
@@ -106,8 +106,8 @@ pub fn capture_in: (cmd :&str, args :vec[str], cwd :&str) :str {
 // The two streams of the child end up in one pipe, in the order the child
 // wrote them. That is the shape to reach for when the only evidence of a
 // failure is on the error stream.
-pub fn capture_merged: (cmd :&str, args :vec[str], cwd :&str) :str {
-    set job = start_merged(cmd args cwd)
+pub fn capture::merged: (cmd :&str, args :vec[str], cwd :&str) :str {
+    set job = start::merged(cmd args cwd)
     if job == 0 { return "" }
     return collect(job)
 }
@@ -115,18 +115,18 @@ pub fn capture_merged: (cmd :&str, args :vec[str], cwd :&str) :str {
 // Start `cmd` with `args` in the background. Returns a job handle, or 0 when
 // the process could not be started.
 pub fn start: (cmd :&str, args :vec[str]) :i64 {
-    return start_in(cmd args "")
+    return start::in(cmd args "")
 }
 
 // Start `cmd` with `args` in the background, running in `cwd`. An empty `cwd`
 // keeps the current one.
-pub fn start_in: (cmd :&str, args :vec[str], cwd :&str) :i64 {
+pub fn start::in: (cmd :&str, args :vec[str], cwd :&str) :i64 {
     return start_with(cmd args cwd false)
 }
 
 // Start `cmd` with `args` in the background, running in `cwd`, with the two
 // streams of the child captured together.
-pub fn start_merged: (cmd :&str, args :vec[str], cwd :&str) :i64 {
+pub fn start::merged: (cmd :&str, args :vec[str], cwd :&str) :i64 {
     return start_with(cmd args cwd true)
 }
 
@@ -189,7 +189,7 @@ pub fn spawn: (cmd :&str) :i64 {
 // The three channel handles say which streams of the child are piped. A
 // handle of zero leaves the stream alone: the child writes to the streams
 // of the program itself. The flags ask for the same in a different way: a
-// flag of `capture_stdout` pipes the output even when no channel was
+// flag of `capture::stdout` pipes the output even when no channel was
 // given.
 //
 // The handle that comes back is a process: it is waited for with `wait` and
@@ -200,31 +200,31 @@ pub fn create: (cmd :&str, args :vec[str], flags :i64, stdin_ch :i64, stdout_ch 
         set last_exit_code = status_not_started()
         return 0
     }
-    set merged = (flags & merge_stderr()) != 0
+    set merged = (flags & merge::stderr()) != 0
     // A handle that is not zero has to be a channel: a stream that cannot
     // be a channel is a mistake in the program, not a stream to ignore.
-    if stdin_ch != 0 && mire::pal::host::typed_handle(stdin_ch mire::pal::host::kind_channel()) == 0 {
-        mire::pal::host::set_error(mire::pal::host::err_invalid_handle() "the input stream is not a channel")
+    if stdin_ch != 0 && mire::pal::host::typed::handle(stdin_ch mire::pal::host::kind::channel()) == 0 {
+        mire::pal::host::set::error(mire::pal::host::err::invalid::handle() "the input stream is not a channel")
         set last_exit_code = status_not_started()
         return 0
     }
-    if stdout_ch != 0 && mire::pal::host::typed_handle(stdout_ch mire::pal::host::kind_channel()) == 0 {
-        mire::pal::host::set_error(mire::pal::host::err_invalid_handle() "the output stream is not a channel")
+    if stdout_ch != 0 && mire::pal::host::typed::handle(stdout_ch mire::pal::host::kind::channel()) == 0 {
+        mire::pal::host::set::error(mire::pal::host::err::invalid::handle() "the output stream is not a channel")
         set last_exit_code = status_not_started()
         return 0
     }
-    if stderr_ch != 0 && mire::pal::host::typed_handle(stderr_ch mire::pal::host::kind_channel()) == 0 {
-        mire::pal::host::set_error(mire::pal::host::err_invalid_handle() "the error stream is not a channel")
+    if stderr_ch != 0 && mire::pal::host::typed::handle(stderr_ch mire::pal::host::kind::channel()) == 0 {
+        mire::pal::host::set::error(mire::pal::host::err::invalid::handle() "the error stream is not a channel")
         set last_exit_code = status_not_started()
         return 0
     }
-    set want_stdout = stdout_ch != 0 || (flags & capture_stdout()) != 0 mut
-    set want_stderr = stderr_ch != 0 || (flags & capture_stderr()) != 0 mut
+    set want_stdout = stdout_ch != 0 || (flags & capture::stdout()) != 0 mut
+    set want_stderr = stderr_ch != 0 || (flags & capture::stderr()) != 0 mut
     // The errors cannot have a pipe of their own and be folded into the
     // output at the same time: one descriptor cannot be two destinations.
     if merged {
         if !want_stdout || want_stderr {
-            mire::pal::host::set_error(mire::pal::host::err_invalid() "the errors cannot be folded into an output that is not there")
+            mire::pal::host::set::error(mire::pal::host::err::invalid() "the errors cannot be folded into an output that is not there")
             set last_exit_code = status_not_started()
             return 0
         }
@@ -251,35 +251,35 @@ pub fn create: (cmd :&str, args :vec[str], flags :i64, stdin_ch :i64, stdout_ch 
 // the end of its input when the channel is closed. A child whose input was
 // not piped has no such stream, and the answer is zero.
 pub fn stdin: (id :i64) :i64 {
-    set handle = mire::pal::host::typed_handle(id mire::pal::host::kind_proc())
+    set handle = mire::pal::host::typed::handle(id mire::pal::host::kind::proc())
     if handle == 0 { return 0 }
-    set fd = mire::pal::host::payload_u64(handle 7)
+    set fd = mire::pal::host::payload::u64(handle 7)
     if fd < 0 { return 0 }
     // The process lets go of the stream: the channel owns it now.
-    mire::pal::host::set_payload_u64(handle 7 0 - 1)
+    mire::pal::host::set::payload::u64(handle 7 0 - 1)
     return write_channel(fd)
 }
 
 // The stream the program reads the child's output from.
 pub fn stdout: (id :i64) :i64 {
-    set handle = mire::pal::host::typed_handle(id mire::pal::host::kind_proc())
+    set handle = mire::pal::host::typed::handle(id mire::pal::host::kind::proc())
     if handle == 0 { return 0 }
-    return read_channel(mire::pal::host::payload_u64(handle 1))
+    return read_channel(mire::pal::host::payload::u64(handle 1))
 }
 
 // The stream the program reads the child's errors from.
 pub fn stderr: (id :i64) :i64 {
-    set handle = mire::pal::host::typed_handle(id mire::pal::host::kind_proc())
+    set handle = mire::pal::host::typed::handle(id mire::pal::host::kind::proc())
     if handle == 0 { return 0 }
-    return read_channel(mire::pal::host::payload_u64(handle 8))
+    return read_channel(mire::pal::host::payload::u64(handle 8))
 }
 
 // A channel the program writes the child's input on.
 fn write_channel: (fd :i64) :i64 {
-    set block = mire::pal::host::handle_block(mire::pal::host::kind_channel() 2)
+    set block = mire::pal::host::handle::block(mire::pal::host::kind::channel() 2)
     if block == 0 { return 0 }
-    mire::pal::host::set_payload_u64(block 0 0 - 1)
-    mire::pal::host::set_payload_u64(block 1 fd)
+    mire::pal::host::set::payload::u64(block 0 0 - 1)
+    mire::pal::host::set::payload::u64(block 1 fd)
     return block
 }
 
@@ -290,15 +290,15 @@ fn write_channel: (fd :i64) :i64 {
 // independently.
 fn read_channel: (fd :i64) :i64 {
     if fd < 0 { return 0 }
-    set copy = mire::pal::host::sys_dup(fd)
+    set copy = mire::pal::host::sys::dup(fd)
     if copy < 0 { return 0 }
-    set block = mire::pal::host::handle_block(mire::pal::host::kind_channel() 2)
+    set block = mire::pal::host::handle::block(mire::pal::host::kind::channel() 2)
     if block == 0 {
-        mire::pal::host::sys_close(copy)
+        mire::pal::host::sys::close(copy)
         return 0
     }
-    mire::pal::host::set_payload_u64(block 0 copy)
-    mire::pal::host::set_payload_u64(block 1 0 - 1)
+    mire::pal::host::set::payload::u64(block 0 copy)
+    mire::pal::host::set::payload::u64(block 1 0 - 1)
     return block
 }
 
@@ -309,17 +309,17 @@ fn read_channel: (fd :i64) :i64 {
 // leave it behind. A child that was waited for is left alone: it has already
 // said what it had to say.
 pub fn close: (id :i64) {
-    set handle = mire::pal::host::typed_handle(id mire::pal::host::kind_proc())
+    set handle = mire::pal::host::typed::handle(id mire::pal::host::kind::proc())
     if handle == 0 { return }
-    if mire::pal::host::payload_u64(handle 3) == state_running() {
-        mire::pal::host::sys_kill(mire::pal::host::payload_u64(handle 0) 9)
+    if mire::pal::host::payload::u64(handle 3) == state_running() {
+        mire::pal::host::sys::kill(mire::pal::host::payload::u64(handle 0) 9)
         wait_for(handle 0)
     }
     release_process(handle)
 }
 
 // `close` under a name a package's own `proc` module cannot shadow.
-pub fn close_child: (id :i64) { close(id) }
+pub fn close::child: (id :i64) { close(id) }
 
 // Wait for a process to end and return its status.
 //
@@ -327,42 +327,42 @@ pub fn close_child: (id :i64) { close(id) }
 // The handle stays valid, and a process that is waited for twice is waited
 // for once: the second wait finds the child already gone and says so.
 pub fn wait: (id :i64) :i64 {
-    set handle = mire::pal::host::typed_handle(id mire::pal::host::kind_proc())
+    set handle = mire::pal::host::typed::handle(id mire::pal::host::kind::proc())
     if handle == 0 { return 0 - 1 }
-    if mire::pal::host::payload_u64(handle 3) != state_running() { return 0 - 1 }
+    if mire::pal::host::payload::u64(handle 3) != state_running() { return 0 - 1 }
     set status = wait_for(handle 0)
-    mire::pal::host::set_payload_u64(handle 2 status)
-    mire::pal::host::set_payload_u64(handle 3 state_finished())
+    mire::pal::host::set::payload::u64(handle 2 status)
+    mire::pal::host::set::payload::u64(handle 3 state_finished())
     set last_exit_code = status
     return status
 }
 
 // `wait` under a name a package's own `proc` module cannot shadow.
-pub fn wait_child: (id :i64) :i64 { return wait(id) }
+pub fn wait::child: (id :i64) :i64 { return wait(id) }
 
 // End a process that is still running.
 //
 // The call sends the signal that asks a program to stop. The status of the
-// process is left for `last_exit`.
+// process is left for `last::exit`.
 pub fn kill: (id :i64) :bool {
-    set handle = mire::pal::host::typed_handle(id mire::pal::host::kind_proc())
+    set handle = mire::pal::host::typed::handle(id mire::pal::host::kind::proc())
     if handle == 0 { return false }
-    set pid = mire::pal::host::payload_u64(handle 0)
-    if mire::pal::host::sys_kill(pid 15) != 0 { return false }
+    set pid = mire::pal::host::payload::u64(handle 0)
+    if mire::pal::host::sys::kill(pid 15) != 0 { return false }
     return true
 }
 
 // `kill` under a name a package's own `proc` module cannot shadow.
-pub fn kill_child: (id :i64) :bool { return kill(id) }
+pub fn kill::child: (id :i64) :bool { return kill(id) }
 
 // The status of the last command the shell ran.
 //
 // It is -1 when no command has run yet, and the status the shell would
 // report otherwise.
-pub fn shell_status: () :i64 { return last_shell_status }
+pub fn shell::status: () :i64 { return last_shell_status }
 
-// `shell_status` under a name a package's own `proc` module cannot shadow.
-pub fn shell_run_status: () :i64 { return shell_status() }
+// `shell::status` under a name a package's own `proc` module cannot shadow.
+pub fn shell::run::status: () :i64 { return shell::status() }
 
 // Run a command through the shell and capture its output.
 //
@@ -372,11 +372,11 @@ pub fn shell_run_status: () :i64 { return shell_status() }
 pub fn shell: (command :&str) :str {
     set last_shell_status = 0 - 1
     if command == "" {
-        mire::pal::host::set_error(mire::pal::host::err_invalid() "null or empty shell command")
+        mire::pal::host::set::error(mire::pal::host::err::invalid() "null or empty shell command")
         return ""
     }
-    if mire::pal::sbx::unsafe_depth() <= 0 {
-        mire::pal::host::set_error(mire::pal::host::err_permission() "the shell needs an open unsafe scope")
+    if mire::pal::sbx::unsafe::depth() <= 0 {
+        mire::pal::host::set::error(mire::pal::host::err::permission() "the shell needs an open unsafe scope")
         return ""
     }
     set table = shell_argv(command)
@@ -395,7 +395,7 @@ pub fn shell: (command :&str) :str {
 }
 
 // `shell` under a name a package's own `proc` module cannot shadow.
-pub fn shell_run: (command :&str) :str { return shell(command) }
+pub fn shell::run: (command :&str) :str { return shell(command) }
 
 // The internals ──────────────────────────────────────────────────────────
 
@@ -422,37 +422,37 @@ fn launch: (cmd :&str, table :ptr, cwd :&str, want_stdin :bool, want_stdout :boo
     set stderr_write = 0 - 1 :i64 mut
 
     if want_stdin {
-        if mire::pal::host::sys_pipe(pipes) != 0 {
+        if mire::pal::host::sys::pipe(pipes) != 0 {
             mire::pal::host::release(pipes)
             mire::pal::host::release(table)
             return 0
         }
-        set stdin_read = mire::pal::host::load_u32(pipes)
-        set stdin_write = mire::pal::host::load_u32(mire::pal::host::advance(pipes 4))
+        set stdin_read = mire::pal::host::load::u32(pipes)
+        set stdin_write = mire::pal::host::load::u32(mire::pal::host::advance(pipes 4))
     }
     if want_stdout {
-        if mire::pal::host::sys_pipe(mire::pal::host::advance(pipes 8)) != 0 {
+        if mire::pal::host::sys::pipe(mire::pal::host::advance(pipes 8)) != 0 {
             close_pair(stdin_read stdin_write)
             mire::pal::host::release(pipes)
             mire::pal::host::release(table)
             return 0
         }
-        set stdout_read = mire::pal::host::load_u32(mire::pal::host::advance(pipes 8))
-        set stdout_write = mire::pal::host::load_u32(mire::pal::host::advance(pipes 12))
+        set stdout_read = mire::pal::host::load::u32(mire::pal::host::advance(pipes 8))
+        set stdout_write = mire::pal::host::load::u32(mire::pal::host::advance(pipes 12))
     }
     if want_stderr {
-        if mire::pal::host::sys_pipe(mire::pal::host::advance(pipes 16)) != 0 {
+        if mire::pal::host::sys::pipe(mire::pal::host::advance(pipes 16)) != 0 {
             close_pair(stdin_read stdin_write)
             close_pair(stdout_read stdout_write)
             mire::pal::host::release(pipes)
             mire::pal::host::release(table)
             return 0
         }
-        set stderr_read = mire::pal::host::load_u32(mire::pal::host::advance(pipes 16))
-        set stderr_write = mire::pal::host::load_u32(mire::pal::host::advance(pipes 20))
+        set stderr_read = mire::pal::host::load::u32(mire::pal::host::advance(pipes 16))
+        set stderr_write = mire::pal::host::load::u32(mire::pal::host::advance(pipes 20))
     }
 
-    set pid = mire::pal::host::sys_fork()
+    set pid = mire::pal::host::sys::fork()
     if pid < 0 {
         close_pair(stdin_read stdin_write)
         close_pair(stdout_read stdout_write)
@@ -468,73 +468,73 @@ fn launch: (cmd :&str, table :ptr, cwd :&str, want_stdin :bool, want_stdout :boo
         // parent, because the lock that guards it may be held by a thread
         // that does not exist in the child.
         if cwd != "" {
-            if mire::pal::host::sys_chdir(cwd) != 0 { mire::pal::host::sys_exit_now(status_bad_directory()) }
+            if mire::pal::host::sys::chdir(cwd) != 0 { mire::pal::host::sys::exit::now(status_bad_directory()) }
         }
         if want_stdin {
-            mire::pal::host::sys_close(stdin_write)
-            mire::pal::host::sys_dup2(stdin_read 0)
-            mire::pal::host::sys_close(stdin_read)
+            mire::pal::host::sys::close(stdin_write)
+            mire::pal::host::sys::dup2(stdin_read 0)
+            mire::pal::host::sys::close(stdin_read)
         }
         if want_stdout {
-            mire::pal::host::sys_close(stdout_read)
-            mire::pal::host::sys_dup2(stdout_write 1)
+            mire::pal::host::sys::close(stdout_read)
+            mire::pal::host::sys::dup2(stdout_write 1)
             // The error stream goes into the same pipe, so the output of a
             // capture holds everything the child said.
-            if merge_stderr { mire::pal::host::sys_dup2(stdout_write 2) }
-            mire::pal::host::sys_close(stdout_write)
+            if merge_stderr { mire::pal::host::sys::dup2(stdout_write 2) }
+            mire::pal::host::sys::close(stdout_write)
         }
         if want_stderr {
-            mire::pal::host::sys_close(stderr_write)
-            mire::pal::host::sys_dup2(stderr_read 2)
-            mire::pal::host::sys_close(stderr_read)
+            mire::pal::host::sys::close(stderr_write)
+            mire::pal::host::sys::dup2(stderr_read 2)
+            mire::pal::host::sys::close(stderr_read)
         }
-        mire::pal::host::sys_execvp(cmd table)
-        mire::pal::host::sys_exit_now(status_not_started())
+        mire::pal::host::sys::execvp(cmd table)
+        mire::pal::host::sys::exit::now(status_not_started())
     }
 
     // The parent keeps the read end and lets go of the write end, so the
     // child sees the pipe close when it ends.
-    if want_stdin { mire::pal::host::sys_close(stdin_read) }
-    if want_stdout { mire::pal::host::sys_close(stdout_write) }
-    if want_stderr { mire::pal::host::sys_close(stderr_write) }
+    if want_stdin { mire::pal::host::sys::close(stdin_read) }
+    if want_stdout { mire::pal::host::sys::close(stdout_write) }
+    if want_stderr { mire::pal::host::sys::close(stderr_write) }
     mire::pal::host::release(pipes)
     // The child has a copy of the table of its own, so the parent can let go
     // of this one.
     mire::pal::host::release(table)
 
-    set handle = mire::pal::host::handle_block(mire::pal::host::kind_proc() 9)
+    set handle = mire::pal::host::handle::block(mire::pal::host::kind::proc() 9)
     if handle == 0 {
         // Only the ends the parent still holds are closed here: the other
         // ones were given back to the child already.
-        if stdout_read >= 0 { mire::pal::host::sys_close(stdout_read) }
-        if stdin_write >= 0 { mire::pal::host::sys_close(stdin_write) }
-        if stderr_read >= 0 { mire::pal::host::sys_close(stderr_read) }
+        if stdout_read >= 0 { mire::pal::host::sys::close(stdout_read) }
+        if stdin_write >= 0 { mire::pal::host::sys::close(stdin_write) }
+        if stderr_read >= 0 { mire::pal::host::sys::close(stderr_read) }
         return 0
     }
-    mire::pal::host::set_payload_u64(handle 0 pid)
-    mire::pal::host::set_payload_u64(handle 1 stdout_read)
-    mire::pal::host::set_payload_u64(handle 2 0)
-    mire::pal::host::set_payload_u64(handle 3 state_running())
+    mire::pal::host::set::payload::u64(handle 0 pid)
+    mire::pal::host::set::payload::u64(handle 1 stdout_read)
+    mire::pal::host::set::payload::u64(handle 2 0)
+    mire::pal::host::set::payload::u64(handle 3 state_running())
     if want_stdout {
         set buffer = mire::pal::host::allocate(chunk_size())
         set address = (buffer :i64)
-        mire::pal::host::set_payload_u64(handle 4 address)
-        mire::pal::host::set_payload_u64(handle 5 0)
-        mire::pal::host::set_payload_u64(handle 6 chunk_size())
+        mire::pal::host::set::payload::u64(handle 4 address)
+        mire::pal::host::set::payload::u64(handle 5 0)
+        mire::pal::host::set::payload::u64(handle 6 chunk_size())
     } else {
-        mire::pal::host::set_payload_u64(handle 4 0)
-        mire::pal::host::set_payload_u64(handle 5 0)
-        mire::pal::host::set_payload_u64(handle 6 0)
+        mire::pal::host::set::payload::u64(handle 4 0)
+        mire::pal::host::set::payload::u64(handle 5 0)
+        mire::pal::host::set::payload::u64(handle 6 0)
     }
-    mire::pal::host::set_payload_u64(handle 7 stdin_write)
-    mire::pal::host::set_payload_u64(handle 8 stderr_read)
+    mire::pal::host::set::payload::u64(handle 7 stdin_write)
+    mire::pal::host::set::payload::u64(handle 8 stderr_read)
     return handle
 }
 
 // Close the two ends of a pipe, when there are two.
 fn close_pair: (read_end :i64, write_end :i64) {
-    if read_end >= 0 { mire::pal::host::sys_close(read_end) }
-    if write_end >= 0 { mire::pal::host::sys_close(write_end) }
+    if read_end >= 0 { mire::pal::host::sys::close(read_end) }
+    if write_end >= 0 { mire::pal::host::sys::close(write_end) }
 }
 
 // The argument vector of a shell command: the shell, the flag that says the
@@ -556,16 +556,16 @@ fn shell_argv: (command :&str) :ptr {
     // of the list.
     set header = 4 * 8
     set block = mire::pal::host::allocate(header + shell_length + flag_length + command_length + 8)
-    if block == 0 { return mire::pal::host::null_ptr() }
+    if block == 0 { return mire::pal::host::null::ptr() }
     set buffer = mire::pal::host::advance(block header)
-    mire::pal::host::copy_bytes(buffer source shell_length)
-    mire::pal::host::store_u8(mire::pal::host::advance(buffer shell_length) 0)
+    mire::pal::host::copy::bytes(buffer source shell_length)
+    mire::pal::host::store::u8(mire::pal::host::advance(buffer shell_length) 0)
     set flag_offset = shell_length + 1
-    mire::pal::host::copy_bytes(mire::pal::host::advance(buffer flag_offset) marker flag_length)
-    mire::pal::host::store_u8(mire::pal::host::advance(buffer flag_offset + flag_length) 0)
+    mire::pal::host::copy::bytes(mire::pal::host::advance(buffer flag_offset) marker flag_length)
+    mire::pal::host::store::u8(mire::pal::host::advance(buffer flag_offset + flag_length) 0)
     set command_offset = flag_offset + flag_length + 1
-    mire::pal::host::copy_bytes(mire::pal::host::advance(buffer command_offset) text command_length)
-    mire::pal::host::store_u8(mire::pal::host::advance(buffer command_offset + command_length) 0)
+    mire::pal::host::copy::bytes(mire::pal::host::advance(buffer command_offset) text command_length)
+    mire::pal::host::store::u8(mire::pal::host::advance(buffer command_offset + command_length) 0)
 
     set entries = block mut
     set shell_address = (buffer :i64)
@@ -588,9 +588,9 @@ fn shell_argv: (command :&str) :ptr {
 // the child writes something or closes its output, so a program that polls
 // a child that talks does not wait for the whole time.
 pub fn poll: (id :i64) :i64 {
-    set handle = mire::pal::host::typed_handle(id mire::pal::host::kind_proc())
+    set handle = mire::pal::host::typed::handle(id mire::pal::host::kind::proc())
     if handle == 0 { return 0 - 1 }
-    if mire::pal::host::payload_u64(handle 3) != state_running() { return 1 }
+    if mire::pal::host::payload::u64(handle 3) != state_running() { return 1 }
 
     // Whatever the child has written so far is taken out of the pipe, so a
     // child that writes more than the pipe holds keeps going.
@@ -598,70 +598,70 @@ pub fn poll: (id :i64) :i64 {
 
     set status = wait_for(handle 1)
     if status != wait_running() {
-        mire::pal::host::set_payload_u64(handle 2 status)
-        mire::pal::host::set_payload_u64(handle 3 state_finished())
+        mire::pal::host::set::payload::u64(handle 2 status)
+        mire::pal::host::set::payload::u64(handle 3 state_finished())
         return 1
     }
 
     // The child is still running. The wait for its output keeps the program
     // from asking again and again without giving the child the time it
     // needs to end.
-    set output = mire::pal::host::payload_u64(handle 1)
+    set output = mire::pal::host::payload::u64(handle 1)
     if output >= 0 {
-        set events = mire::pal::host::wait_events(output 20)
+        set events = mire::pal::host::wait::events(output 20)
         // The end of the pipe means the child closed its side. The kernel
         // needs a moment to finish with it, so the wait is asked once more
         // after a short pause.
-        if (events & mire::pal::host::event_hangup()) != 0 { mire::pal::host::sleep_ms(1) }
+        if (events & mire::pal::host::event::hangup()) != 0 { mire::pal::host::sleep::ms(1) }
     }
 
     drain(handle false)
 
     set ended = wait_for(handle 1)
     if ended != wait_running() {
-        mire::pal::host::set_payload_u64(handle 2 ended)
-        mire::pal::host::set_payload_u64(handle 3 state_finished())
+        mire::pal::host::set::payload::u64(handle 2 ended)
+        mire::pal::host::set::payload::u64(handle 3 state_finished())
         return 1
     }
     return 0
 }
 
 // Collect the output of a finished job and release it. The exit status of the
-// child is left for `last_exit`.
+// child is left for `last::exit`.
 pub fn take: (id :i64) :str {
-    set handle = mire::pal::host::typed_handle(id mire::pal::host::kind_proc())
+    set handle = mire::pal::host::typed::handle(id mire::pal::host::kind::proc())
     if handle == 0 { return "" }
-    if mire::pal::host::payload_u64(handle 3) != state_finished() { return "" }
+    if mire::pal::host::payload::u64(handle 3) != state_finished() { return "" }
     set output = output_of(handle)
-    set last_exit_code = mire::pal::host::payload_u64(handle 2)
+    set last_exit_code = mire::pal::host::payload::u64(handle 2)
     release_process(handle)
     return output
 }
 
 // Stop a running job and release it. The child is terminated.
 pub fn cancel: (id :i64) {
-    set handle = mire::pal::host::typed_handle(id mire::pal::host::kind_proc())
+    set handle = mire::pal::host::typed::handle(id mire::pal::host::kind::proc())
     if handle == 0 { return }
-    if mire::pal::host::payload_u64(handle 3) == state_running() {
-        mire::pal::host::sys_kill(mire::pal::host::payload_u64(handle 0) 15)
+    if mire::pal::host::payload::u64(handle 3) == state_running() {
+        mire::pal::host::sys::kill(mire::pal::host::payload::u64(handle 0) 15)
         set status = wait_for(handle 0)
-        mire::pal::host::set_payload_u64(handle 2 status)
+        mire::pal::host::set::payload::u64(handle 2 status)
     }
-    set last_exit_code = mire::pal::host::payload_u64(handle 2)
+    set last_exit_code = mire::pal::host::payload::u64(handle 2)
     release_process(handle)
 }
 
 // Read the output of a running child until it ends, and return it.
 fn collect: (id :i64) :str {
-    set handle = mire::pal::host::typed_handle(id mire::pal::host::kind_proc())
+    set handle = mire::pal::host::typed::handle(id mire::pal::host::kind::proc())
     if handle == 0 { return "" }
     // The pipe is read to its end first: the child cannot end while its
     // output is still queued, so the read has to run to the end before the
     // wait.
     drain(handle true)
     set status = wait_for(handle 0)
-    mire::pal::host::set_payload_u64(handle 2 status)
-    mire::pal::host::set_payload_u64(handle 3 state_finished())
+    mire::pal::host::set::payload::u64(handle 2 status)
+    mire::pal::host::set::payload::u64(handle 3 state_finished())
     set output = output_of(handle)
     set last_exit_code = status
     release_process(handle)
@@ -675,19 +675,19 @@ fn collect: (id :i64) :str {
 // queued; a poll does not, because the program keeps its turn while the
 // child runs.
 fn drain: (handle :i64, until_end :bool) {
-    set output = mire::pal::host::payload_u64(handle 1)
+    set output = mire::pal::host::payload::u64(handle 1)
     if output < 0 { return }
     while true {
         if !until_end {
-            set ready = mire::pal::host::wait_readable(output 0)
+            set ready = mire::pal::host::wait::readable(output 0)
             if ready <= 0 { return }
         }
-        set length = mire::pal::host::payload_u64(handle 5)
+        set length = mire::pal::host::payload::u64(handle 5)
         if !reserve(handle length + chunk_size()) { return }
-        set buffer = mire::pal::host::pointer(mire::pal::host::payload_u64(handle 4))
-        set received = mire::pal::host::sys_read(output mire::pal::host::advance(buffer length) chunk_size())
+        set buffer = mire::pal::host::pointer(mire::pal::host::payload::u64(handle 4))
+        set received = mire::pal::host::sys::read(output mire::pal::host::advance(buffer length) chunk_size())
         if received <= 0 { return }
-        mire::pal::host::set_payload_u64(handle 5 length + received)
+        mire::pal::host::set::payload::u64(handle 5 length + received)
     }
 }
 
@@ -696,10 +696,10 @@ fn drain: (handle :i64, until_end :bool) {
 // The `options` are the ones of the C library: zero waits, and the flag
 // that says "do not block" lets a poll ask without waiting.
 fn wait_for: (handle :i64, options :i64) :i64 {
-    set pid = mire::pal::host::payload_u64(handle 0)
+    set pid = mire::pal::host::payload::u64(handle 0)
     set status = mire::pal::host::block(1)
     if status == 0 { return 0 - 1 }
-    set result = mire::pal::host::sys_waitpid(pid status options)
+    set result = mire::pal::host::sys::waitpid(pid status options)
     if result == 0 {
         // The child is still running.
         mire::pal::host::release(status)
@@ -711,7 +711,7 @@ fn wait_for: (handle :i64, options :i64) :i64 {
     }
     // The status of a child is a word: the exit code is in its second half
     // and the signal that ended it in its first half.
-    set word = mire::pal::host::load_u32(status)
+    set word = mire::pal::host::load::u32(status)
     mire::pal::host::release(status)
     if (word & 127) == 0 { return (word >> 8) & 255 }
     // The child was ended by a signal: the status the shell would report is
@@ -721,42 +721,42 @@ fn wait_for: (handle :i64, options :i64) :i64 {
 
 // Make room in the output buffer of a process.
 fn reserve: (handle :i64, needed :i64) :bool {
-    set capacity = mire::pal::host::payload_u64(handle 6)
+    set capacity = mire::pal::host::payload::u64(handle 6)
     if capacity >= needed { return true }
     set grown = capacity * 2 mut
     if grown < needed { set grown = needed }
-    set buffer = mire::pal::host::grow(mire::pal::host::pointer(mire::pal::host::payload_u64(handle 4)) grown)
+    set buffer = mire::pal::host::grow(mire::pal::host::pointer(mire::pal::host::payload::u64(handle 4)) grown)
     if buffer == 0 { return false }
     set address = (buffer :i64)
-    mire::pal::host::set_payload_u64(handle 4 address)
-    mire::pal::host::set_payload_u64(handle 6 grown)
+    mire::pal::host::set::payload::u64(handle 4 address)
+    mire::pal::host::set::payload::u64(handle 6 grown)
     return true
 }
 
 // The output collected so far, as a managed string.
 fn output_of: (handle :i64) :str {
-    set length = mire::pal::host::payload_u64(handle 5)
+    set length = mire::pal::host::payload::u64(handle 5)
     if length <= 0 { return "" }
-    set buffer = mire::pal::host::pointer(mire::pal::host::payload_u64(handle 4))
-    return mire::pal::host::from_slice(buffer length)
+    set buffer = mire::pal::host::pointer(mire::pal::host::payload::u64(handle 4))
+    return mire::pal::host::from::slice(buffer length)
 }
 
 // Let go of a process: its pipe, its buffer and its handle.
 fn release_process: (handle :i64) {
-    set output = mire::pal::host::payload_u64(handle 1)
-    if output >= 0 { mire::pal::host::sys_close(output) }
-    mire::pal::host::set_payload_u64(handle 1 0 - 1)
-    set input = mire::pal::host::payload_u64(handle 7)
-    if input >= 0 { mire::pal::host::sys_close(input) }
-    mire::pal::host::set_payload_u64(handle 7 0 - 1)
-    set errors = mire::pal::host::payload_u64(handle 8)
-    if errors >= 0 { mire::pal::host::sys_close(errors) }
-    mire::pal::host::set_payload_u64(handle 8 0 - 1)
-    set buffer = mire::pal::host::pointer(mire::pal::host::payload_u64(handle 4))
+    set output = mire::pal::host::payload::u64(handle 1)
+    if output >= 0 { mire::pal::host::sys::close(output) }
+    mire::pal::host::set::payload::u64(handle 1 0 - 1)
+    set input = mire::pal::host::payload::u64(handle 7)
+    if input >= 0 { mire::pal::host::sys::close(input) }
+    mire::pal::host::set::payload::u64(handle 7 0 - 1)
+    set errors = mire::pal::host::payload::u64(handle 8)
+    if errors >= 0 { mire::pal::host::sys::close(errors) }
+    mire::pal::host::set::payload::u64(handle 8 0 - 1)
+    set buffer = mire::pal::host::pointer(mire::pal::host::payload::u64(handle 4))
     if buffer != 0 { mire::pal::host::release(buffer) }
-    mire::pal::host::set_payload_u64(handle 4 0)
-    mire::pal::host::set_payload_u64(handle 3 state_taken())
-    mire::pal::host::release_handle(handle)
+    mire::pal::host::set::payload::u64(handle 4 0)
+    mire::pal::host::set::payload::u64(handle 3 state_taken())
+    mire::pal::host::release::handle(handle)
 }
 
 // The argument vector of a child: the command, the arguments and the end of
@@ -769,7 +769,7 @@ fn build_argv: (cmd :&str, args :vec[str]) :ptr {
     set count = mire::vec::len(args)
     set slots = count + 2
     set table = mire::pal::host::allocate(slots * 8)
-    if table == 0 { return mire::pal::host::null_ptr() }
+    if table == 0 { return mire::pal::host::null::ptr() }
     set entries = table mut
     set command = (cmd :ptr)
     set entries[0] = (command :i64)

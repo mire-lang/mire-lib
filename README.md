@@ -55,10 +55,15 @@ use dasu(mire::status())
 Library: mire
 Version: 2.1.5-beta
 Entry points:
-  mire::vec::push::i64       append a value to a vector
-  mire::map::set::i64        write a value under a key
+  mire::vec::push::i64          append a value to a vector
+  mire::map::set::i64           write a value under a key
   ...
 ```
+
+Each path is the canonical one, and the prefix of the path is the namespace
+to load: `mire::pal::fs::exists` is reached by `load mire::pal::fs`. The
+listing names the functions, not the macros, because a macro is invoked by
+its bare name (`assert!(...)`) and has no path.
 
 `mire::version()` returns the version on its own.
 
